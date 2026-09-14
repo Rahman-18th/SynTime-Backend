@@ -1,4 +1,11 @@
-import type { Request, Response } from "express";
+import type {
+  Request,
+  Response,
+} from "express";
+
+import type {
+  AuthRequest,
+} from "../middleware/auth.middleware.js";
 
 import {
   createSchedule,
@@ -15,6 +22,14 @@ import {
   errorResponse,
   successResponse,
 } from "../utils/api-response.js";
+
+import {
+  writeAuditLog,
+} from "../utils/audit.js";
+
+import {
+  getAuditContext,
+} from "../utils/audit-context.js";
 /*
 |--------------------------------------------------------------------------
 | Helpers
@@ -219,7 +234,7 @@ export async function show(
 */
 
 export async function store(
-  req: Request,
+  req: AuthRequest,
   res: Response
 ) {
   try {
@@ -290,6 +305,57 @@ export async function store(
           status,
         }),
       });
+
+    await writeAuditLog({
+      ...(req.user?.userId && {
+        actorUserId:
+          BigInt(req.user.userId),
+      }),
+
+      action:
+        "schedule.created",
+
+      entityType:
+        "schedule",
+
+      entityId:
+        schedule.id.toString(),
+
+      description:
+        `Created schedule for ${schedule.employee.firstName} on ${schedule.workDate
+          .toISOString()
+          .slice(0, 10)}`,
+
+      metadata: {
+        employeeId:
+          schedule.employeeId.toString(),
+
+        employeeNumber:
+          schedule.employee.employeeNumber,
+
+        shiftId:
+          schedule.shiftId.toString(),
+
+        shiftName:
+          schedule.shift.name,
+
+        officeId:
+          schedule.officeId.toString(),
+
+        officeName:
+          schedule.office.name,
+
+        workDate:
+          schedule.workDate
+            .toISOString()
+            .slice(0, 10),
+
+        status:
+          schedule.status,
+      },
+
+      ...getAuditContext(req),
+    });
 
     return successResponse(
       res,
@@ -382,7 +448,7 @@ export async function store(
 */
 
 export async function update(
-  req: Request,
+  req: AuthRequest,
   res: Response
 ) {
   try {
@@ -465,6 +531,60 @@ export async function update(
         id,
         scheduleData
       );
+
+    await writeAuditLog({
+      ...(req.user?.userId && {
+        actorUserId:
+          BigInt(req.user.userId),
+      }),
+
+      action:
+        "schedule.updated",
+
+      entityType:
+        "schedule",
+
+      entityId:
+        schedule.id.toString(),
+
+      description:
+        `Updated schedule for ${schedule.employee.firstName} on ${schedule.workDate
+          .toISOString()
+          .slice(0, 10)}`,
+
+      metadata: {
+        updatedFields:
+          Object.keys(req.body ?? {}),
+
+        employeeId:
+          schedule.employeeId.toString(),
+
+        employeeNumber:
+          schedule.employee.employeeNumber,
+
+        shiftId:
+          schedule.shiftId.toString(),
+
+        shiftName:
+          schedule.shift.name,
+
+        officeId:
+          schedule.officeId.toString(),
+
+        officeName:
+          schedule.office.name,
+
+        workDate:
+          schedule.workDate
+            .toISOString()
+            .slice(0, 10),
+
+        status:
+          schedule.status,
+      },
+
+      ...getAuditContext(req),
+    });
 
     return successResponse(
       res,
