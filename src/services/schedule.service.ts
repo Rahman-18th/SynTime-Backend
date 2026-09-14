@@ -186,12 +186,24 @@ export async function updateSchedule(
         employeeId: true,
         shiftId: true,
         officeId: true,
+
+        attendance: {
+          select: {
+            id: true,
+          },
+        },
       },
     });
 
   if (!existing) {
     throw new Error(
       "SCHEDULE_NOT_FOUND"
+    );
+  }
+
+  if (existing.attendance) {
+    throw new Error(
+      "SCHEDULE_HAS_ATTENDANCE"
     );
   }
 

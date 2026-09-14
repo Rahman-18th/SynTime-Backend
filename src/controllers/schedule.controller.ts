@@ -540,6 +540,18 @@ export async function update(
       );
     }
 
+    if (
+      error instanceof Error &&
+      error.message ===
+        "SCHEDULE_HAS_ATTENDANCE"
+    ) {
+      return errorResponse(
+        res,
+        409,
+        "Schedule cannot be changed after attendance has been recorded"
+      );
+    }
+
     if (isPrismaKnownError(error)) {
       if (error.code === "P2002") {
         return errorResponse(
