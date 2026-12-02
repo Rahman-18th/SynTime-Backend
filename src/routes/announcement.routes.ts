@@ -9,62 +9,43 @@ import {
   update,
 } from "../controllers/announcement.controller.js";
 
-import {
-  authenticateToken,
-} from "../middleware/auth.middleware.js";
+import { authenticateToken } from "../middleware/auth.middleware.js";
 
-import {
-  authorizeRoles,
-} from "../middleware/role.middleware.js";
+import { authorizeRoles } from "../middleware/role.middleware.js";
 
+import { authorizePermission } from "../middleware/permission.middleware.js";
+import { validateBody } from "../middleware/validate.middleware.js";
 import {
-  authorizePermission,
-} from "../middleware/permission.middleware.js";
+  announcementCreateSchema,
+  announcementUpdateSchema,
+} from "../schemas/api.schemas.js";
 
 const router = Router();
 
 router.use(authenticateToken);
 
 // Employee
-router.get(
-  "/published",
-  authorizeRoles(
-    "employee",
-    "admin",
-    "hr",
-  ),
-  published,
-);
+router.get("/published", authorizeRoles("employee", "admin", "hr"), published);
 
 // Admin / HR
-router.get(
-  "/",
-  authorizePermission("announcements.view"),
-  index,
-);
+router.get("/", authorizePermission("announcements.view"), index);
 
 router.post(
   "/",
   authorizePermission("announcements.create"),
-  store,
+  validateBody(announcementCreateSchema),
+  store
 );
 
-router.get(
-  "/:id",
-  authorizePermission("announcements.view"),
-  show,
-);
+router.get("/:id", authorizePermission("announcements.view"), show);
 
 router.put(
   "/:id",
   authorizePermission("announcements.update"),
-  update,
+  validateBody(announcementUpdateSchema),
+  update
 );
 
-router.delete(
-  "/:id",
-  authorizePermission("announcements.update"),
-  destroy,
-);
+router.delete("/:id", authorizePermission("announcements.update"), destroy);
 
 export default router;

@@ -1,6 +1,4 @@
-import {
-  Router,
-} from "express";
+import { Router } from "express";
 
 import {
   index,
@@ -16,16 +14,11 @@ import {
   updateAccountStatus,
 } from "../controllers/employee-account.controller.js";
 
-import {
-  authenticateToken,
-} from "../middleware/auth.middleware.js";
+import { authenticateToken } from "../middleware/auth.middleware.js";
 
-import {
-  authorizePermission,
-} from "../middleware/permission.middleware.js";
+import { authorizePermission } from "../middleware/permission.middleware.js";
 
-const router =
-  Router();
+const router = Router();
 
 /*
 |--------------------------------------------------------------------------
@@ -33,9 +26,7 @@ const router =
 |--------------------------------------------------------------------------
 */
 
-router.use(
-  authenticateToken
-);
+router.use(authenticateToken);
 
 /*
 |--------------------------------------------------------------------------
@@ -69,32 +60,21 @@ router.patch(
 
 router.get(
   "/",
-  authorizePermission("employees.view"),
+  authorizePermission(
+    "employees.view",
+    "payslips.create",
+    "notifications.create",
+    "master_data.view"
+  ),
   index
 );
 
-router.get(
-  "/:id",
-  authorizePermission("employees.view"),
-  show
-);
+router.get("/:id", authorizePermission("employees.view"), show);
 
-router.post(
-  "/",
-  authorizePermission("employees.create"),
-  store
-);
+router.post("/", authorizePermission("employees.create"), store);
 
-router.put(
-  "/:id",
-  authorizePermission("employees.update"),
-  update
-);
+router.put("/:id", authorizePermission("employees.update"), update);
 
-router.patch(
-  "/:id/status",
-  authorizePermission("employees.update"),
-  updateStatus
-);
+router.patch("/:id/status", authorizePermission("employees.update"), updateStatus);
 
 export default router;

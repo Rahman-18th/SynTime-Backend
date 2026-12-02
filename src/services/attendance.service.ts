@@ -1,7 +1,5 @@
 import prisma from "../config/prisma.js";
-import type {
-  Prisma,
-} from "../generated/prisma/client.js";
+import type { Prisma } from "../generated/prisma/client.js";
 
 interface AttendanceQueryOptions {
   page?: number;
@@ -9,56 +7,57 @@ interface AttendanceQueryOptions {
   search?: string;
   status?: string;
   date?: Date;
+  companyId?: bigint;
 }
 
-export async function getAllAttendances(
-  options: AttendanceQueryOptions = {}
-) {
-  const scheduleFilter:
-    Prisma.ScheduleWhereInput = {};
+export async function getAllAttendances(options: AttendanceQueryOptions = {}) {
+  const scheduleFilter: Prisma.ScheduleWhereInput = {};
+  const employeeFilter: Prisma.EmployeeWhereInput = {};
+
+  if (options.companyId !== undefined) {
+    employeeFilter.companyId = options.companyId;
+  }
 
   if (options.search) {
     const search = options.search.trim();
 
     if (search) {
-      scheduleFilter.employee = {
-        is: {
-          OR: [
-            {
-              employeeNumber: {
-                contains: search,
-                mode: "insensitive",
-              },
-            },
-            {
-              firstName: {
-                contains: search,
-                mode: "insensitive",
-              },
-            },
-            {
-              lastName: {
-                contains: search,
-                mode: "insensitive",
-              },
-            },
-            {
-              email: {
-                contains: search,
-                mode: "insensitive",
-              },
-            },
-          ],
+      employeeFilter.OR = [
+        {
+          employeeNumber: {
+            contains: search,
+            mode: "insensitive",
+          },
         },
-      };
+        {
+          firstName: {
+            contains: search,
+            mode: "insensitive",
+          },
+        },
+        {
+          lastName: {
+            contains: search,
+            mode: "insensitive",
+          },
+        },
+        {
+          email: {
+            contains: search,
+            mode: "insensitive",
+          },
+        },
+      ];
     }
+  }
+
+  if (Object.keys(employeeFilter).length > 0) {
+    scheduleFilter.employee = { is: employeeFilter };
   }
 
   if (options.date) {
     const startDate = options.date;
-    const endDate = new Date(
-      startDate.getTime() + 24 * 60 * 60 * 1000
-    );
+    const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
 
     scheduleFilter.workDate = {
       gte: startDate,
@@ -66,15 +65,14 @@ export async function getAllAttendances(
     };
   }
 
-  const baseWhere:
-    Prisma.AttendanceWhereInput =
-      Object.keys(scheduleFilter).length > 0
-        ? {
-            schedule: {
-              is: scheduleFilter,
-            },
-          }
-        : {};
+  const baseWhere: Prisma.AttendanceWhereInput =
+    Object.keys(scheduleFilter).length > 0
+      ? {
+          schedule: {
+            is: scheduleFilter,
+          },
+        }
+      : {};
 
   const where: Prisma.AttendanceWhereInput = {
     ...baseWhere,
@@ -83,71 +81,63 @@ export async function getAllAttendances(
     }),
   };
 
-  const paginationEnabled =
-    options.page !== undefined ||
-    options.limit !== undefined;
+  const paginationEnabled = options.page !== undefined || options.limit !== undefined;
   const page = options.page ?? 1;
   const limit = options.limit ?? 10;
 
-  const [
-    attendances,
-    total,
-    totalRecords,
-    present,
-    late,
-    incomplete,
-  ] = await prisma.$transaction([
-    prisma.attendance.findMany({
-      where,
-      include: {
-        schedule: {
-          include: {
-            employee: true,
-            shift: true,
-            office: true,
-          },
-        },
-      },
-      orderBy: [
-        {
+  const [attendances, total, totalRecords, present, late, incomplete] =
+    await prisma.$transaction([
+      prisma.attendance.findMany({
+        where,
+        include: {
           schedule: {
-            workDate: "desc",
+            include: {
+              employee: true,
+              shift: true,
+              office: true,
+            },
           },
         },
-        {
-          createdAt: "desc",
-        },
-      ],
-      ...(paginationEnabled && {
-        skip: (page - 1) * limit,
-        take: limit,
+        orderBy: [
+          {
+            schedule: {
+              workDate: "desc",
+            },
+          },
+          {
+            createdAt: "desc",
+          },
+        ],
+        ...(paginationEnabled && {
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
       }),
-    }),
-    prisma.attendance.count({
-      where,
-    }),
-    prisma.attendance.count({
-      where: baseWhere,
-    }),
-    prisma.attendance.count({
-      where: {
-        ...baseWhere,
-        status: "present",
-      },
-    }),
-    prisma.attendance.count({
-      where: {
-        ...baseWhere,
-        status: "late",
-      },
-    }),
-    prisma.attendance.count({
-      where: {
-        ...baseWhere,
-        checkOutAt: null,
-      },
-    }),
-  ]);
+      prisma.attendance.count({
+        where,
+      }),
+      prisma.attendance.count({
+        where: baseWhere,
+      }),
+      prisma.attendance.count({
+        where: {
+          ...baseWhere,
+          status: "present",
+        },
+      }),
+      prisma.attendance.count({
+        where: {
+          ...baseWhere,
+          status: "late",
+        },
+      }),
+      prisma.attendance.count({
+        where: {
+          ...baseWhere,
+          checkOutAt: null,
+        },
+      }),
+    ]);
 
   return {
     attendances,
@@ -196,8 +186,7 @@ export async function clockInAttendance(data: {
 
       checkInLatitude: data.checkInLatitude,
       checkInLongitude: data.checkInLongitude,
-      checkInDistanceMeters:
-        data.checkInDistanceMeters,
+      checkInDistanceMeters: data.checkInDistanceMeters,
     },
   });
 }
@@ -216,21 +205,16 @@ export async function clockOutAttendance(
     data: {
       checkOutAt: data.checkOutAt,
 
-      checkOutLatitude:
-        data.checkOutLatitude,
+      checkOutLatitude: data.checkOutLatitude,
 
-      checkOutLongitude:
-        data.checkOutLongitude,
+      checkOutLongitude: data.checkOutLongitude,
 
-      checkOutDistanceMeters:
-        data.checkOutDistanceMeters,
+      checkOutDistanceMeters: data.checkOutDistanceMeters,
     },
   });
 }
 
-export async function getAttendanceBySchedule(
-  scheduleId: bigint
-) {
+export async function getAttendanceBySchedule(scheduleId: bigint) {
   return prisma.attendance.findUnique({
     where: {
       scheduleId,
@@ -238,9 +222,7 @@ export async function getAttendanceBySchedule(
   });
 }
 
-export async function getScheduleForAttendance(
-  scheduleId: bigint
-) {
+export async function getScheduleForAttendance(scheduleId: bigint) {
   return prisma.schedule.findUnique({
     where: {
       id: scheduleId,
@@ -254,10 +236,7 @@ export async function getScheduleForAttendance(
   });
 }
 
-export async function getTodayScheduleByEmployee(
-  employeeId: bigint,
-  workDate: Date
-) {
+export async function getTodayScheduleByEmployee(employeeId: bigint, workDate: Date) {
   return prisma.schedule.findUnique({
     where: {
       employeeId_workDate: {
@@ -282,13 +261,9 @@ export async function getMyAttendances(
   let dateFilter;
 
   if (month && year) {
-    const startDate = new Date(
-      Date.UTC(year, month - 1, 1)
-    );
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
 
-    const endDate = new Date(
-      Date.UTC(year, month, 1)
-    );
+    const endDate = new Date(Date.UTC(year, month, 1));
 
     dateFilter = {
       gte: startDate,

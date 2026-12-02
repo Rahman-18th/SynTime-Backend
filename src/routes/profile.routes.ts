@@ -1,26 +1,13 @@
 import { Router } from "express";
 
-import {
-  authenticateToken,
-} from "../middleware/auth.middleware.js";
+import { authenticateToken } from "../middleware/auth.middleware.js";
 
-import {
-  myProfile,
-  updateMyProfile,
-} from "../controllers/profile.controller.js";
+import { myProfile, updateMyProfile } from "../controllers/profile.controller.js";
 
 const router = Router();
 
-router.get(
-  "/me",
-  authenticateToken,
-  myProfile
-);
+router.get("/me", authenticateToken, myProfile);
 
-router.patch(
-  "/me",
-  authenticateToken,
-  updateMyProfile
-);
+router.patch("/me", authenticateToken, updateMyProfile);
 
 export default router;

@@ -1,40 +1,22 @@
-import {
-  Router,
-} from "express";
+import { Router } from "express";
+import { index, publicIndex, update } from "../controllers/setting.controller.js";
+import { authenticateToken } from "../middleware/auth.middleware.js";
+import { authorizePermission } from "../middleware/permission.middleware.js";
+import { validateBody } from "../middleware/validate.middleware.js";
+import { settingsUpdateSchema } from "../schemas/api.schemas.js";
 
-import {
-  index,
-  update,
-} from "../controllers/setting.controller.js";
+const router = Router();
 
-import {
-  authenticateToken,
-} from "../middleware/auth.middleware.js";
+router.get("/public", publicIndex);
 
-import {
-  authorizePermission,
-} from "../middleware/permission.middleware.js";
+router.use(authenticateToken);
 
-const router =
-  Router();
-
-router.use(
-  authenticateToken
-);
-
-router.get(
-  "/",
-  authorizePermission(
-    "settings.view"
-  ),
-  index
-);
+router.get("/", index);
 
 router.put(
   "/",
-  authorizePermission(
-    "settings.update"
-  ),
+  authorizePermission("settings.update"),
+  validateBody(settingsUpdateSchema),
   update
 );
 

@@ -1,10 +1,6 @@
-import type {
-  Response,
-} from "express";
+import type { Response } from "express";
 
-import type {
-  AuthRequest,
-} from "../middleware/auth.middleware.js";
+import type { AuthRequest } from "../middleware/auth.middleware.js";
 
 import {
   createEmployeeAccount,
@@ -12,18 +8,11 @@ import {
   updateEmployeeAccountStatus,
 } from "../services/employee-account.service.js";
 
-import {
-  successResponse,
-  errorResponse,
-} from "../utils/api-response.js";
+import { successResponse, errorResponse } from "../utils/api-response.js";
 
-import {
-  writeAuditLog,
-} from "../utils/audit.js";
+import { writeAuditLog } from "../utils/audit.js";
 
-import {
-  getAuditContext,
-} from "../utils/audit-context.js";
+import { getAuditContext } from "../utils/audit-context.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -31,90 +20,51 @@ import {
 |--------------------------------------------------------------------------
 */
 
-function parseEmployeeId(
-  value:
-    | string
-    | string[]
-    | undefined
-): bigint {
-  if (
-    !value ||
-    Array.isArray(value)
-  ) {
-    throw new Error(
-      "INVALID_EMPLOYEE_ID"
-    );
+function parseEmployeeId(value: string | string[] | undefined): bigint {
+  if (!value || Array.isArray(value)) {
+    throw new Error("INVALID_EMPLOYEE_ID");
   }
 
   try {
     return BigInt(value);
   } catch {
-    throw new Error(
-      "INVALID_EMPLOYEE_ID"
-    );
+    throw new Error("INVALID_EMPLOYEE_ID");
   }
 }
 
-function handleServiceError(
-  error: unknown,
-  res: Response
-) {
+function handleServiceError(error: unknown, res: Response) {
   if (!(error instanceof Error)) {
     return false;
   }
 
   switch (error.message) {
     case "INVALID_EMPLOYEE_ID":
-      errorResponse(
-        res,
-        400,
-        "Invalid employee ID"
-      );
+      errorResponse(res, 400, "Invalid employee ID");
 
       return true;
 
     case "EMPLOYEE_NOT_FOUND":
-      errorResponse(
-        res,
-        404,
-        "Employee not found"
-      );
+      errorResponse(res, 404, "Employee not found");
 
       return true;
 
     case "EMPLOYEE_ALREADY_HAS_ACCOUNT":
-      errorResponse(
-        res,
-        409,
-        "Employee already has a login account"
-      );
+      errorResponse(res, 409, "Employee already has a login account");
 
       return true;
 
     case "EMAIL_ALREADY_HAS_ACCOUNT":
-      errorResponse(
-        res,
-        409,
-        "Employee email is already used by another user account"
-      );
+      errorResponse(res, 409, "Employee email is already used by another user account");
 
       return true;
 
     case "EMPLOYEE_ACCOUNT_NOT_FOUND":
-      errorResponse(
-        res,
-        404,
-        "Employee login account not found"
-      );
+      errorResponse(res, 404, "Employee login account not found");
 
       return true;
 
     case "EMPLOYEE_ROLE_NOT_FOUND":
-      errorResponse(
-        res,
-        500,
-        "Employee role is not configured"
-      );
+      errorResponse(res, 500, "Employee role is not configured");
 
       return true;
 
@@ -129,20 +79,11 @@ function handleServiceError(
 |--------------------------------------------------------------------------
 */
 
-export async function createAccount(
-  req: AuthRequest,
-  res: Response
-) {
+export async function createAccount(req: AuthRequest, res: Response) {
   try {
-    const employeeId =
-      parseEmployeeId(
-        req.params.id
-      );
+    const employeeId = parseEmployeeId(req.params.id);
 
-    const result =
-      await createEmployeeAccount(
-        employeeId
-      );
+    const result = await createEmployeeAccount(employeeId);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -166,25 +107,13 @@ export async function createAccount(
       result
     );
   } catch (error) {
-    if (
-      handleServiceError(
-        error,
-        res
-      )
-    ) {
+    if (handleServiceError(error, res)) {
       return;
     }
 
-    console.error(
-      "Create employee account error:",
-      error
-    );
+    console.error("Create employee account error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -194,20 +123,11 @@ export async function createAccount(
 |--------------------------------------------------------------------------
 */
 
-export async function resetPassword(
-  req: AuthRequest,
-  res: Response
-) {
+export async function resetPassword(req: AuthRequest, res: Response) {
   try {
-    const employeeId =
-      parseEmployeeId(
-        req.params.id
-      );
+    const employeeId = parseEmployeeId(req.params.id);
 
-    const result =
-      await resetEmployeePassword(
-        employeeId
-      );
+    const result = await resetEmployeePassword(employeeId);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -231,25 +151,13 @@ export async function resetPassword(
       result
     );
   } catch (error) {
-    if (
-      handleServiceError(
-        error,
-        res
-      )
-    ) {
+    if (handleServiceError(error, res)) {
       return;
     }
 
-    console.error(
-      "Reset employee password error:",
-      error
-    );
+    console.error("Reset employee password error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -259,36 +167,17 @@ export async function resetPassword(
 |--------------------------------------------------------------------------
 */
 
-export async function updateAccountStatus(
-  req: AuthRequest,
-  res: Response
-) {
+export async function updateAccountStatus(req: AuthRequest, res: Response) {
   try {
-    const employeeId =
-      parseEmployeeId(
-        req.params.id
-      );
+    const employeeId = parseEmployeeId(req.params.id);
 
-    const {
-      isActive,
-    } = req.body ?? {};
+    const { isActive } = req.body ?? {};
 
-    if (
-      typeof isActive !==
-      "boolean"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "isActive must be a boolean"
-      );
+    if (typeof isActive !== "boolean") {
+      return errorResponse(res, 400, "isActive must be a boolean");
     }
 
-    const user =
-      await updateEmployeeAccountStatus(
-        employeeId,
-        isActive
-      );
+    const user = await updateEmployeeAccountStatus(employeeId, isActive);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -311,24 +200,12 @@ export async function updateAccountStatus(
       user
     );
   } catch (error) {
-    if (
-      handleServiceError(
-        error,
-        res
-      )
-    ) {
+    if (handleServiceError(error, res)) {
       return;
     }
 
-    console.error(
-      "Update employee account status error:",
-      error
-    );
+    console.error("Update employee account status error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }

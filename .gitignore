@@ -8,10 +8,16 @@ node_modules/
 
 # Build output
 dist/
+*.tsbuildinfo
+
+# Uploaded attachments
+uploads/*
+!uploads/.gitkeep
 
 # Generated seed outputs
 prisma/seed*.js
 prisma/seed*.js.map
+prisma/seed*.d.ts
 prisma/seed*.d.ts.map
 
 # Prisma generated client
@@ -28,12 +34,9 @@ yarn-error.log*
 .claude/
 .windsurf/
 skills-lock.json
-
-# IDE settings
 .idea/
 .vscode/
 
 # OS files
 .DS_Store
 Thumbs.db
-

@@ -1,11 +1,6 @@
-import type {
-  Request,
-  Response,
-} from "express";
+import type { Request, Response } from "express";
 
-import type {
-  AuthRequest,
-} from "../middleware/auth.middleware.js";
+import type { AuthRequest } from "../middleware/auth.middleware.js";
 
 import {
   assignPermissionToRole,
@@ -26,52 +21,14 @@ import {
   userHasRole,
 } from "../services/rbac.service.js";
 
-import {
-  errorResponse,
-  successResponse,
-} from "../utils/api-response.js";
+import { errorResponse, successResponse } from "../utils/api-response.js";
 
-import {
-  isPrismaKnownError,
-} from "../utils/prisma-error.js";
+import { isPrismaKnownError } from "../utils/prisma-error.js";
 
-import {
-  writeAuditLog,
-} from "../utils/audit.js";
+import { writeAuditLog } from "../utils/audit.js";
 
-import {
-  getAuditContext,
-} from "../utils/audit-context.js";
-
-/*
-|--------------------------------------------------------------------------
-| ID Parser
-|--------------------------------------------------------------------------
-*/
-
-function parseId(
-  value:
-    | string
-    | string[]
-    | undefined
-): bigint {
-  if (
-    !value ||
-    Array.isArray(value)
-  ) {
-    throw new Error(
-      "INVALID_ID"
-    );
-  }
-
-  try {
-    return BigInt(value);
-  } catch {
-    throw new Error(
-      "INVALID_ID"
-    );
-  }
-}
+import { getAuditContext } from "../utils/audit-context.js";
+import { parseId } from "../utils/request-parsers.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -79,31 +36,15 @@ function parseId(
 |--------------------------------------------------------------------------
 */
 
-export async function rolesIndex(
-  req: Request,
-  res: Response
-) {
+export async function rolesIndex(req: Request, res: Response) {
   try {
-    const roles =
-      await getAllRoles();
+    const roles = await getAllRoles();
 
-    return successResponse(
-      res,
-      200,
-      "Roles retrieved successfully",
-      roles
-    );
+    return successResponse(res, 200, "Roles retrieved successfully", roles);
   } catch (error) {
-    console.error(
-      "Get roles error:",
-      error
-    );
+    console.error("Get roles error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -113,54 +54,25 @@ export async function rolesIndex(
 |--------------------------------------------------------------------------
 */
 
-export async function roleShow(
-  req: Request,
-  res: Response
-) {
+export async function roleShow(req: Request, res: Response) {
   try {
-    const id =
-      parseId(req.params.id);
+    const id = parseId(req.params.id);
 
-    const role =
-      await getRoleById(id);
+    const role = await getRoleById(id);
 
     if (!role) {
-      return errorResponse(
-        res,
-        404,
-        "Role not found"
-      );
+      return errorResponse(res, 404, "Role not found");
     }
 
-    return successResponse(
-      res,
-      200,
-      "Role retrieved successfully",
-      role
-    );
+    return successResponse(res, 200, "Role retrieved successfully", role);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message ===
-        "INVALID_ID"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid role ID"
-      );
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid role ID");
     }
 
-    console.error(
-      "Get role error:",
-      error
-    );
+    console.error("Get role error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -170,31 +82,15 @@ export async function roleShow(
 |--------------------------------------------------------------------------
 */
 
-export async function permissionsIndex(
-  req: Request,
-  res: Response
-) {
+export async function permissionsIndex(req: Request, res: Response) {
   try {
-    const permissions =
-      await getAllPermissions();
+    const permissions = await getAllPermissions();
 
-    return successResponse(
-      res,
-      200,
-      "Permissions retrieved successfully",
-      permissions
-    );
+    return successResponse(res, 200, "Permissions retrieved successfully", permissions);
   } catch (error) {
-    console.error(
-      "Get permissions error:",
-      error
-    );
+    console.error("Get permissions error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -204,31 +100,15 @@ export async function permissionsIndex(
 |--------------------------------------------------------------------------
 */
 
-export async function usersIndex(
-  req: Request,
-  res: Response
-) {
+export async function usersIndex(req: Request, res: Response) {
   try {
-    const users =
-      await getAllUsersWithRoles();
+    const users = await getAllUsersWithRoles();
 
-    return successResponse(
-      res,
-      200,
-      "RBAC users retrieved successfully",
-      users
-    );
+    return successResponse(res, 200, "RBAC users retrieved successfully", users);
   } catch (error) {
-    console.error(
-      "Get RBAC users error:",
-      error
-    );
+    console.error("Get RBAC users error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -238,53 +118,26 @@ export async function usersIndex(
 |--------------------------------------------------------------------------
 */
 
-export async function assignPermission(
-  req: AuthRequest,
-  res: Response
-) {
+export async function assignPermission(req: AuthRequest, res: Response) {
   try {
-    const roleId =
-      parseId(
-        req.params.roleId
-      );
+    const roleId = parseId(req.params.roleId);
 
-    const permissionId =
-      parseId(
-        req.params.permissionId
-      );
+    const permissionId = parseId(req.params.permissionId);
 
-    const [
-      role,
-      permission,
-    ] =
-      await Promise.all([
-        roleExists(roleId),
-        permissionExists(
-          permissionId
-        ),
-      ]);
+    const [role, permission] = await Promise.all([
+      roleExists(roleId),
+      permissionExists(permissionId),
+    ]);
 
     if (!role) {
-      return errorResponse(
-        res,
-        404,
-        "Role not found"
-      );
+      return errorResponse(res, 404, "Role not found");
     }
 
     if (!permission) {
-      return errorResponse(
-        res,
-        404,
-        "Permission not found"
-      );
+      return errorResponse(res, 404, "Permission not found");
     }
 
-    const result =
-      await assignPermissionToRole(
-        roleId,
-        permissionId
-      );
+    const result = await assignPermissionToRole(roleId, permissionId);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -310,28 +163,13 @@ export async function assignPermission(
       result
     );
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message ===
-        "INVALID_ID"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid role or permission ID"
-      );
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid role or permission ID");
     }
 
-    console.error(
-      "Assign permission error:",
-      error
-    );
+    console.error("Assign permission error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -340,76 +178,38 @@ export async function assignPermission(
 | DELETE /roles/:roleId/permissions/:permissionId
 |--------------------------------------------------------------------------
 */
-export async function removePermission(
-  req: AuthRequest,
-  res: Response
-) {
+export async function removePermission(req: AuthRequest, res: Response) {
   try {
-    const roleId =
-      parseId(
-        req.params.roleId
-      );
+    const roleId = parseId(req.params.roleId);
 
-    const permissionId =
-      parseId(
-        req.params.permissionId
-      );
+    const permissionId = parseId(req.params.permissionId);
 
-    const [
-      role,
-      permission,
-    ] =
-      await Promise.all([
-        roleExists(roleId),
-        permissionExists(
-          permissionId
-        ),
-      ]);
+    const [role, permission] = await Promise.all([
+      roleExists(roleId),
+      permissionExists(permissionId),
+    ]);
 
     if (!role) {
-      return errorResponse(
-        res,
-        404,
-        "Role not found"
-      );
+      return errorResponse(res, 404, "Role not found");
     }
 
     if (!permission) {
-      return errorResponse(
-        res,
-        404,
-        "Permission not found"
-      );
+      return errorResponse(res, 404, "Permission not found");
     }
 
-    const [
-      adminRole,
-      rbacViewPermission,
-      rbacManagePermission,
-    ] =
-      await Promise.all([
-        getRoleByName("admin"),
-        getPermissionByName(
-          "rbac.view"
-        ),
-        getPermissionByName(
-          "rbac.manage"
-        ),
-      ]);
+    const [adminRole, rbacViewPermission, rbacManagePermission] = await Promise.all([
+      getRoleByName("admin"),
+      getPermissionByName("rbac.view"),
+      getPermissionByName("rbac.manage"),
+    ]);
 
-    const isAdminRole =
-      adminRole?.id === roleId;
+    const isAdminRole = adminRole?.id === roleId;
 
     const isProtectedPermission =
-      permissionId ===
-        rbacViewPermission?.id ||
-      permissionId ===
-        rbacManagePermission?.id;
+      permissionId === rbacViewPermission?.id ||
+      permissionId === rbacManagePermission?.id;
 
-    if (
-      isAdminRole &&
-      isProtectedPermission
-    ) {
+    if (isAdminRole && isProtectedPermission) {
       return errorResponse(
         res,
         409,
@@ -417,24 +217,14 @@ export async function removePermission(
       );
     }
 
-    const [
-      roleDetail,
-      permissionDetails,
-    ] = await Promise.all([
+    const [roleDetail, permissionDetails] = await Promise.all([
       getRoleById(roleId),
       getAllPermissions(),
     ]);
 
-    const permissionDetail =
-      permissionDetails.find(
-        (item) => item.id === permissionId
-      );
+    const permissionDetail = permissionDetails.find((item) => item.id === permissionId);
 
-    const result =
-      await removePermissionFromRole(
-        roleId,
-        permissionId
-      );
+    const result = await removePermissionFromRole(roleId, permissionId);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -453,44 +243,19 @@ export async function removePermission(
       ...getAuditContext(req),
     });
 
-    if (
-      result.count === 0
-    ) {
-      return errorResponse(
-        res,
-        404,
-        "Role permission assignment not found"
-      );
+    if (result.count === 0) {
+      return errorResponse(res, 404, "Role permission assignment not found");
     }
 
-    return successResponse(
-      res,
-      200,
-      "Permission removed from role successfully"
-    );
+    return successResponse(res, 200, "Permission removed from role successfully");
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message ===
-        "INVALID_ID"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid role or permission ID"
-      );
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid role or permission ID");
     }
 
-    console.error(
-      "Remove permission error:",
-      error
-    );
+    console.error("Remove permission error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -500,51 +265,23 @@ export async function removePermission(
 |--------------------------------------------------------------------------
 */
 
-export async function assignRole(
-  req: AuthRequest,
-  res: Response
-) {
+export async function assignRole(req: AuthRequest, res: Response) {
   try {
-    const userId =
-      parseId(
-        req.params.userId
-      );
+    const userId = parseId(req.params.userId);
 
-    const roleId =
-      parseId(
-        req.params.roleId
-      );
+    const roleId = parseId(req.params.roleId);
 
-    const [
-      user,
-      role,
-    ] =
-      await Promise.all([
-        userExists(userId),
-        roleExists(roleId),
-      ]);
+    const [user, role] = await Promise.all([userExists(userId), roleExists(roleId)]);
 
     if (!user) {
-      return errorResponse(
-        res,
-        404,
-        "User not found"
-      );
+      return errorResponse(res, 404, "User not found");
     }
 
     if (!role) {
-      return errorResponse(
-        res,
-        404,
-        "Role not found"
-      );
+      return errorResponse(res, 404, "Role not found");
     }
 
-    const result =
-      await assignRoleToUser(
-        userId,
-        roleId
-      );
+    const result = await assignRoleToUser(userId, roleId);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -563,48 +300,19 @@ export async function assignRole(
       ...getAuditContext(req),
     });
 
-    return successResponse(
-      res,
-      200,
-      "Role assigned to user successfully",
-      result
-    );
+    return successResponse(res, 200, "Role assigned to user successfully", result);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message ===
-        "INVALID_ID"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid user or role ID"
-      );
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid user or role ID");
     }
 
-    if (
-      isPrismaKnownError(
-        error
-      ) &&
-      error.code === "P2003"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid user or role reference"
-      );
+    if (isPrismaKnownError(error) && error.code === "P2003") {
+      return errorResponse(res, 400, "Invalid user or role reference");
     }
 
-    console.error(
-      "Assign role error:",
-      error
-    );
+    console.error("Assign role error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -614,77 +322,34 @@ export async function assignRole(
 |--------------------------------------------------------------------------
 */
 
-export async function removeRole(
-  req: AuthRequest,
-  res: Response
-) {
+export async function removeRole(req: AuthRequest, res: Response) {
   try {
-    const userId =
-      parseId(
-        req.params.userId
-      );
+    const userId = parseId(req.params.userId);
 
-    const roleId =
-      parseId(
-        req.params.roleId
-      );
+    const roleId = parseId(req.params.roleId);
 
-    const [
-      user,
-      role,
-    ] =
-      await Promise.all([
-        userExists(userId),
-        roleExists(roleId),
-      ]);
+    const [user, role] = await Promise.all([userExists(userId), roleExists(roleId)]);
 
     if (!user) {
-      return errorResponse(
-        res,
-        404,
-        "User not found"
-      );
+      return errorResponse(res, 404, "User not found");
     }
 
     if (!role) {
-      return errorResponse(
-        res,
-        404,
-        "Role not found"
-      );
+      return errorResponse(res, 404, "Role not found");
     }
 
-    const adminRole =
-      await getRoleByName(
-        "admin"
-      );
+    const adminRole = await getRoleByName("admin");
 
-    if (
-      adminRole &&
-      adminRole.id === roleId
-    ) {
-      const assignment =
-        await userHasRole(
-          userId,
-          roleId
-        );
+    if (adminRole && adminRole.id === roleId) {
+      const assignment = await userHasRole(userId, roleId);
 
       if (!assignment) {
-        return errorResponse(
-          res,
-          404,
-          "User role assignment not found"
-        );
+        return errorResponse(res, 404, "User role assignment not found");
       }
 
-      const activeAdminCount =
-        await countActiveUsersWithRole(
-          adminRole.id
-        );
+      const activeAdminCount = await countActiveUsersWithRole(adminRole.id);
 
-      if (
-        activeAdminCount <= 1
-      ) {
+      if (activeAdminCount <= 1) {
         return errorResponse(
           res,
           409,
@@ -693,19 +358,12 @@ export async function removeRole(
       }
     }
 
-    const [
-      targetUser,
-      targetRole,
-    ] = await Promise.all([
+    const [targetUser, targetRole] = await Promise.all([
       getUserForAudit(userId),
       getRoleById(roleId),
     ]);
 
-    const result =
-      await removeRoleFromUser(
-        userId,
-        roleId
-      );
+    const result = await removeRoleFromUser(userId, roleId);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -724,43 +382,18 @@ export async function removeRole(
       ...getAuditContext(req),
     });
 
-    if (
-      result.count === 0
-    ) {
-      return errorResponse(
-        res,
-        404,
-        "User role assignment not found"
-      );
+    if (result.count === 0) {
+      return errorResponse(res, 404, "User role assignment not found");
     }
 
-    return successResponse(
-      res,
-      200,
-      "Role removed from user successfully"
-    );
+    return successResponse(res, 200, "Role removed from user successfully");
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message ===
-        "INVALID_ID"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid user or role ID"
-      );
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid user or role ID");
     }
 
-    console.error(
-      "Remove role error:",
-      error
-    );
+    console.error("Remove role error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }

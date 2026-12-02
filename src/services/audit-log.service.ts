@@ -1,8 +1,6 @@
 import prisma from "../config/prisma.js";
 
-import type {
-  Prisma,
-} from "../generated/prisma/client.js";
+import type { Prisma } from "../generated/prisma/client.js";
 
 export interface CreateAuditLogData {
   actorUserId?: bigint;
@@ -14,8 +12,7 @@ export interface CreateAuditLogData {
 
   description: string;
 
-  metadata?:
-    Prisma.InputJsonObject;
+  metadata?: Prisma.InputJsonObject;
 
   ipAddress?: string;
   userAgent?: string;
@@ -34,62 +31,43 @@ export interface AuditLogQueryOptions {
   dateTo?: Date;
 }
 
-export async function createAuditLog(
-  data: CreateAuditLogData
-) {
+export async function createAuditLog(data: CreateAuditLogData) {
   return prisma.auditLog.create({
     data: {
-      ...(data.actorUserId !==
-        undefined && {
-        actorUserId:
-          data.actorUserId,
+      ...(data.actorUserId !== undefined && {
+        actorUserId: data.actorUserId,
       }),
 
-      action:
-        data.action,
+      action: data.action,
 
-      entityType:
-        data.entityType,
+      entityType: data.entityType,
 
-      ...(data.entityId !==
-        undefined && {
-        entityId:
-          data.entityId,
+      ...(data.entityId !== undefined && {
+        entityId: data.entityId,
       }),
 
-      description:
-        data.description,
+      description: data.description,
 
-      ...(data.metadata !==
-        undefined && {
-        metadata:
-          data.metadata,
+      ...(data.metadata !== undefined && {
+        metadata: data.metadata,
       }),
 
-      ...(data.ipAddress !==
-        undefined && {
-        ipAddress:
-          data.ipAddress,
+      ...(data.ipAddress !== undefined && {
+        ipAddress: data.ipAddress,
       }),
 
-      ...(data.userAgent !==
-        undefined && {
-        userAgent:
-          data.userAgent,
+      ...(data.userAgent !== undefined && {
+        userAgent: data.userAgent,
       }),
     },
   });
 }
 
-export async function getAuditLogs(
-  options: AuditLogQueryOptions = {}
-) {
-  const where:
-    Prisma.AuditLogWhereInput = {};
+export async function getAuditLogs(options: AuditLogQueryOptions = {}) {
+  const where: Prisma.AuditLogWhereInput = {};
 
   if (options.search) {
-    const search =
-      options.search.trim();
+    const search = options.search.trim();
 
     if (search) {
       where.OR = [
@@ -136,88 +114,70 @@ export async function getAuditLogs(
   }
 
   if (options.action) {
-    where.action =
-      options.action;
+    where.action = options.action;
   }
 
   if (options.entityType) {
-    where.entityType =
-      options.entityType;
+    where.entityType = options.entityType;
   }
 
-  if (
-    options.dateFrom ||
-    options.dateTo
-  ) {
+  if (options.dateFrom || options.dateTo) {
     where.createdAt = {
       ...(options.dateFrom && {
-        gte:
-          options.dateFrom,
+        gte: options.dateFrom,
       }),
 
       ...(options.dateTo && {
-        lt:
-          options.dateTo,
+        lt: options.dateTo,
       }),
     };
   }
 
-  const paginationEnabled =
-    options.page !== undefined ||
-    options.limit !== undefined;
+  const paginationEnabled = options.page !== undefined || options.limit !== undefined;
 
-  const page =
-    options.page ?? 1;
+  const page = options.page ?? 1;
 
-  const limit =
-    options.limit ?? 25;
+  const limit = options.limit ?? 25;
 
-  const [
-    items,
-    total,
-  ] =
-    await prisma.$transaction([
-      prisma.auditLog.findMany({
-        where,
+  const [items, total] = await prisma.$transaction([
+    prisma.auditLog.findMany({
+      where,
 
-        include: {
-          actor: {
-            select: {
-              id: true,
-              employeeId: true,
-              email: true,
-              isActive: true,
+      include: {
+        actor: {
+          select: {
+            id: true,
+            employeeId: true,
+            email: true,
+            isActive: true,
 
-              employee: {
-                select: {
-                  id: true,
-                  employeeNumber: true,
-                  firstName: true,
-                  lastName: true,
-                },
+            employee: {
+              select: {
+                id: true,
+                employeeNumber: true,
+                firstName: true,
+                lastName: true,
               },
             },
           },
         },
+      },
 
-        orderBy: {
-          createdAt:
-            "desc",
-        },
+      orderBy: {
+        createdAt: "desc",
+      },
 
-        ...(paginationEnabled && {
-          skip:
-            (page - 1) *
-            limit,
+      ...(paginationEnabled && {
+        skip: (page - 1) * limit,
 
-          take: limit,
-        }),
+        take: limit,
       }),
+    }),
 
-      prisma.auditLog.count({
-        where,
-      }),
-    ]);
+    prisma.auditLog.count({
+      where,
+    }),
+  ]);
 
   return {
     items,

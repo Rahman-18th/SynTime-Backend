@@ -17,9 +17,7 @@ export async function getAllDepartments() {
   });
 }
 
-export async function getDepartmentById(
-  id: bigint
-) {
+export async function getDepartmentById(id: bigint) {
   return prisma.department.findUnique({
     where: {
       id,
@@ -36,9 +34,7 @@ export async function getDepartmentById(
   });
 }
 
-export async function getDepartmentsByCompany(
-  companyId: bigint
-) {
+export async function getDepartmentsByCompany(companyId: bigint) {
   return prisma.department.findMany({
     where: {
       companyId,
@@ -57,15 +53,12 @@ export async function createDepartment(data: {
 }) {
   return prisma.department.create({
     data: {
-      companyId:
-        data.companyId,
+      companyId: data.companyId,
 
-      name:
-        data.name,
+      name: data.name,
 
       ...(data.description !== undefined && {
-        description:
-          data.description,
+        description: data.description,
       }),
     },
   });

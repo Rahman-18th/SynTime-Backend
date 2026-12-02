@@ -1,9 +1,6 @@
 import prisma from "../config/prisma.js";
 
-import type {
-  Prisma,
-} from "../generated/prisma/client.js";
-
+import type { Prisma } from "../generated/prisma/client.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -17,20 +14,21 @@ interface EmployeeQueryOptions {
   search?: string;
   status?: string;
   departmentId?: bigint;
+  companyId?: bigint;
 }
 
-export async function getAllEmployees(
-  options: EmployeeQueryOptions = {}
-) {
-  const where:
-    Prisma.EmployeeWhereInput = {};
+export async function getAllEmployees(options: EmployeeQueryOptions = {}) {
+  const baseWhere: Prisma.EmployeeWhereInput = {};
+
+  if (options.companyId !== undefined) {
+    baseWhere.companyId = options.companyId;
+  }
 
   if (options.search) {
-    const search =
-      options.search.trim();
+    const search = options.search.trim();
 
     if (search) {
-      where.OR = [
+      baseWhere.OR = [
         {
           employeeNumber: {
             contains: search,
@@ -73,44 +71,27 @@ export async function getAllEmployees(
     }
   }
 
-  if (options.status) {
-    where.status =
-      options.status;
+  if (options.departmentId !== undefined) {
+    baseWhere.departmentId = options.departmentId;
   }
 
-  if (
-    options.departmentId !==
-    undefined
-  ) {
-    where.departmentId =
-      options.departmentId;
-  }
+  const where: Prisma.EmployeeWhereInput = {
+    ...baseWhere,
+    ...(options.status && { status: options.status }),
+  };
 
-  const paginationEnabled =
-    options.page !== undefined ||
-    options.limit !== undefined;
+  const paginationEnabled = options.page !== undefined || options.limit !== undefined;
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 10;
 
-  const page =
-    options.page ?? 1;
-
-  const limit =
-    options.limit ?? 10;
-
-  const [
-    employees,
-    total,
-  ] =
+  const [employees, total, totalEmployees, active, inactive] =
     await prisma.$transaction([
       prisma.employee.findMany({
         where,
-
         include: {
           company: true,
-
           department: true,
-
           office: true,
-
           user: {
             select: {
               id: true,
@@ -123,23 +104,18 @@ export async function getAllEmployees(
             },
           },
         },
-
         orderBy: {
           createdAt: "desc",
         },
-
         ...(paginationEnabled && {
-          skip:
-            (page - 1) *
-            limit,
-
+          skip: (page - 1) * limit,
           take: limit,
         }),
       }),
-
-      prisma.employee.count({
-        where,
-      }),
+      prisma.employee.count({ where }),
+      prisma.employee.count({ where: baseWhere }),
+      prisma.employee.count({ where: { ...baseWhere, status: "active" } }),
+      prisma.employee.count({ where: { ...baseWhere, status: "inactive" } }),
     ]);
 
   return {
@@ -148,12 +124,15 @@ export async function getAllEmployees(
     paginationEnabled,
     page,
     limit,
+    summary: {
+      totalEmployees,
+      active,
+      inactive,
+    },
   };
 }
 
-export async function getEmployeeById(
-  id: bigint
-) {
+export async function getEmployeeById(id: bigint) {
   return prisma.employee.findUnique({
     where: {
       id,
@@ -195,74 +174,56 @@ export async function getEmployeeById(
 |--------------------------------------------------------------------------
 */
 
-export async function createEmployee(
-  data: {
-    companyId: bigint;
-    departmentId: bigint;
-    officeId: bigint;
+export async function createEmployee(data: {
+  companyId: bigint;
+  departmentId: bigint;
+  officeId: bigint;
 
-    employeeNumber: string;
+  employeeNumber: string;
 
-    firstName: string;
-    lastName?: string;
+  firstName: string;
+  lastName?: string;
 
-    email: string;
-    phone?: string;
+  email: string;
+  phone?: string;
 
-    position?: string;
-    workType?: string;
+  position?: string;
+  workType?: string;
 
-    joinDate?: Date;
-  }
-) {
+  joinDate?: Date;
+}) {
   return prisma.employee.create({
     data: {
-      companyId:
-        data.companyId,
+      companyId: data.companyId,
 
-      departmentId:
-        data.departmentId,
+      departmentId: data.departmentId,
 
-      officeId:
-        data.officeId,
+      officeId: data.officeId,
 
-      employeeNumber:
-        data.employeeNumber,
+      employeeNumber: data.employeeNumber,
 
-      firstName:
-        data.firstName,
+      firstName: data.firstName,
 
-      email:
-        data.email,
+      email: data.email,
 
-      ...(data.lastName !==
-        undefined && {
-        lastName:
-          data.lastName,
+      ...(data.lastName !== undefined && {
+        lastName: data.lastName,
       }),
 
-      ...(data.phone !==
-        undefined && {
-        phone:
-          data.phone,
+      ...(data.phone !== undefined && {
+        phone: data.phone,
       }),
 
-      ...(data.position !==
-        undefined && {
-        position:
-          data.position,
+      ...(data.position !== undefined && {
+        position: data.position,
       }),
 
-      ...(data.workType !==
-        undefined && {
-        workType:
-          data.workType,
+      ...(data.workType !== undefined && {
+        workType: data.workType,
       }),
 
-      ...(data.joinDate !==
-        undefined && {
-        joinDate:
-          data.joinDate,
+      ...(data.joinDate !== undefined && {
+        joinDate: data.joinDate,
       }),
     },
   });
@@ -298,58 +259,40 @@ export async function updateEmployee(
     },
 
     data: {
-      ...(data.departmentId !==
-        undefined && {
-        departmentId:
-          data.departmentId,
+      ...(data.departmentId !== undefined && {
+        departmentId: data.departmentId,
       }),
 
-      ...(data.officeId !==
-        undefined && {
-        officeId:
-          data.officeId,
+      ...(data.officeId !== undefined && {
+        officeId: data.officeId,
       }),
 
-      ...(data.firstName !==
-        undefined && {
-        firstName:
-          data.firstName,
+      ...(data.firstName !== undefined && {
+        firstName: data.firstName,
       }),
 
-      ...(data.lastName !==
-        undefined && {
-        lastName:
-          data.lastName,
+      ...(data.lastName !== undefined && {
+        lastName: data.lastName,
       }),
 
-      ...(data.email !==
-        undefined && {
-        email:
-          data.email,
+      ...(data.email !== undefined && {
+        email: data.email,
       }),
 
-      ...(data.phone !==
-        undefined && {
-        phone:
-          data.phone,
+      ...(data.phone !== undefined && {
+        phone: data.phone,
       }),
 
-      ...(data.position !==
-        undefined && {
-        position:
-          data.position,
+      ...(data.position !== undefined && {
+        position: data.position,
       }),
 
-      ...(data.workType !==
-        undefined && {
-        workType:
-          data.workType,
+      ...(data.workType !== undefined && {
+        workType: data.workType,
       }),
 
-      ...(data.joinDate !==
-        undefined && {
-        joinDate:
-          data.joinDate,
+      ...(data.joinDate !== undefined && {
+        joinDate: data.joinDate,
       }),
     },
   });
@@ -361,10 +304,7 @@ export async function updateEmployee(
 |--------------------------------------------------------------------------
 */
 
-export async function updateEmployeeStatus(
-  id: bigint,
-  status: string
-) {
+export async function updateEmployeeStatus(id: bigint, status: string) {
   return prisma.employee.update({
     where: {
       id,

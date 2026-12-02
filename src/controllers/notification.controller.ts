@@ -1,11 +1,6 @@
-import type {
-  Request,
-  Response,
-} from "express";
+import type { Request, Response } from "express";
 
-import type {
-  AuthRequest,
-} from "../middleware/auth.middleware.js";
+import type { AuthRequest } from "../middleware/auth.middleware.js";
 
 import {
   createNotification,
@@ -14,28 +9,10 @@ import {
   markNotificationAsRead,
 } from "../services/notification.service.js";
 
-import {
-  errorResponse,
-  successResponse,
-} from "../utils/api-response.js";
+import { errorResponse, successResponse } from "../utils/api-response.js";
 
-import {
-  isPrismaKnownError,
-} from "../utils/prisma-error.js";
-
-function parseId(
-  id: string | string[] | undefined
-): bigint {
-  if (!id || Array.isArray(id)) {
-    throw new Error("INVALID_ID");
-  }
-
-  try {
-    return BigInt(id);
-  } catch {
-    throw new Error("INVALID_ID");
-  }
-}
+import { isPrismaKnownError } from "../utils/prisma-error.js";
+import { parseId } from "../utils/request-parsers.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -43,13 +20,9 @@ function parseId(
 |--------------------------------------------------------------------------
 */
 
-export async function index(
-  req: Request,
-  res: Response
-) {
+export async function index(req: Request, res: Response) {
   try {
-    const notifications =
-      await getAllNotifications();
+    const notifications = await getAllNotifications();
 
     return successResponse(
       res,
@@ -58,16 +31,9 @@ export async function index(
       notifications
     );
   } catch (error) {
-    console.error(
-      "Get all notifications error:",
-      error
-    );
+    console.error("Get all notifications error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -77,88 +43,41 @@ export async function index(
 |--------------------------------------------------------------------------
 */
 
-export async function store(
-  req: Request,
-  res: Response
-) {
+export async function store(req: Request, res: Response) {
   try {
-    const {
-      employeeId,
-      title,
-      message,
-      type,
-    } = req.body ?? {};
+    const { employeeId, title, message, type } = req.body ?? {};
 
-    if (
-      !employeeId ||
-      !title ||
-      !message
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "employeeId, title and message are required"
-      );
+    if (!employeeId || !title || !message) {
+      return errorResponse(res, 400, "employeeId, title and message are required");
     }
 
-    const parsedEmployeeId =
-      BigInt(employeeId);
+    const parsedEmployeeId = BigInt(employeeId);
 
-    const notification =
-      await createNotification({
-        employeeId:
-          parsedEmployeeId,
+    const notification = await createNotification({
+      employeeId: parsedEmployeeId,
 
-        title:
-          String(title).trim(),
+      title: String(title).trim(),
 
-        message:
-          String(message).trim(),
+      message: String(message).trim(),
 
-        type:
-          type !== undefined &&
-          String(type).trim()
-            ? String(type).trim()
-            : "manual",
-      });
+      type: type !== undefined && String(type).trim() ? String(type).trim() : "manual",
+    });
 
-    return successResponse(
-      res,
-      201,
-      "Notification created successfully",
-      notification
-    );
+    return successResponse(res, 201, "Notification created successfully", notification);
   } catch (error) {
     if (isPrismaKnownError(error)) {
       if (error.code === "P2003") {
-        return errorResponse(
-          res,
-          400,
-          "Invalid employee reference"
-        );
+        return errorResponse(res, 400, "Invalid employee reference");
       }
     }
 
-    if (
-      error instanceof SyntaxError
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid employee ID"
-      );
+    if (error instanceof SyntaxError) {
+      return errorResponse(res, 400, "Invalid employee ID");
     }
 
-    console.error(
-      "Create notification error:",
-      error
-    );
+    console.error("Create notification error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -168,26 +87,15 @@ export async function store(
 |--------------------------------------------------------------------------
 */
 
-export async function myNotifications(
-  req: AuthRequest,
-  res: Response
-) {
+export async function myNotifications(req: AuthRequest, res: Response) {
   try {
-    const employeeId =
-      req.user?.employeeId;
+    const employeeId = req.user?.employeeId;
 
     if (!employeeId) {
-      return errorResponse(
-        res,
-        403,
-        "This user is not linked to an employee"
-      );
+      return errorResponse(res, 403, "This user is not linked to an employee");
     }
 
-    const notifications =
-      await getNotificationsByEmployee(
-        BigInt(employeeId)
-      );
+    const notifications = await getNotificationsByEmployee(BigInt(employeeId));
 
     return successResponse(
       res,
@@ -196,16 +104,9 @@ export async function myNotifications(
       notifications
     );
   } catch (error) {
-    console.error(
-      "Get notifications error:",
-      error
-    );
+    console.error("Get notifications error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -215,65 +116,30 @@ export async function myNotifications(
 |--------------------------------------------------------------------------
 */
 
-export async function markAsRead(
-  req: AuthRequest,
-  res: Response
-) {
+export async function markAsRead(req: AuthRequest, res: Response) {
   try {
-    const employeeId =
-      req.user?.employeeId;
+    const employeeId = req.user?.employeeId;
 
     if (!employeeId) {
-      return errorResponse(
-        res,
-        403,
-        "This user is not linked to an employee"
-      );
+      return errorResponse(res, 403, "This user is not linked to an employee");
     }
 
-    const id =
-      parseId(req.params.id);
+    const id = parseId(req.params.id);
 
-    const result =
-      await markNotificationAsRead(
-        id,
-        BigInt(employeeId)
-      );
+    const result = await markNotificationAsRead(id, BigInt(employeeId));
 
     if (result.count === 0) {
-      return errorResponse(
-        res,
-        404,
-        "Notification not found"
-      );
+      return errorResponse(res, 404, "Notification not found");
     }
 
-    return successResponse(
-      res,
-      200,
-      "Notification marked as read"
-    );
+    return successResponse(res, 200, "Notification marked as read");
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === "INVALID_ID"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid notification ID"
-      );
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid notification ID");
     }
 
-    console.error(
-      "Mark notification as read error:",
-      error
-    );
+    console.error("Mark notification as read error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }

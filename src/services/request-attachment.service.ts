@@ -24,15 +24,21 @@ export async function createRequestAttachment(data: {
   });
 }
 
-export async function getAttachmentsByRequest(
-  requestId: bigint
-) {
+export async function getAttachmentsByRequest(requestId: bigint) {
   return prisma.requestAttachment.findMany({
     where: {
       requestId,
     },
     orderBy: {
       createdAt: "desc",
+    },
+  });
+}
+
+export async function getRequestAttachmentById(id: bigint) {
+  return prisma.requestAttachment.findUnique({
+    where: {
+      id,
     },
   });
 }

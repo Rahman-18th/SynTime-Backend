@@ -1,11 +1,6 @@
-import type {
-  Request,
-  Response,
-} from "express";
+import type { Request, Response } from "express";
 
-import type {
-  AuthRequest,
-} from "../middleware/auth.middleware.js";
+import type { AuthRequest } from "../middleware/auth.middleware.js";
 
 import {
   createPayslip,
@@ -15,67 +10,16 @@ import {
   updatePayslip,
 } from "../services/payslip.service.js";
 
+import { isPrismaKnownError } from "../utils/prisma-error.js";
+
+import { errorResponse, serializeValue as serializeBigInt, successResponse } from "../utils/api-response.js";
+import { writeAuditLog } from "../utils/audit.js";
+import { getAuditContext } from "../utils/audit-context.js";
 import {
-  isPrismaKnownError,
-} from "../utils/prisma-error.js";
-
-import {
-  errorResponse,
-  successResponse,
-} from "../utils/api-response.js";
-
-import {
-  writeAuditLog,
-} from "../utils/audit.js";
-
-import {
-  getAuditContext,
-} from "../utils/audit-context.js";
-
-function serializeBigInt(data: unknown) {
-  return JSON.parse(
-    JSON.stringify(data, (_, value) =>
-      typeof value === "bigint"
-        ? value.toString()
-        : value
-    )
-  );
-}
-
-function parseId(
-  id: string | string[] | undefined
-): bigint {
-  if (!id || Array.isArray(id)) {
-    throw new Error("INVALID_ID");
-  }
-
-  try {
-    return BigInt(id);
-  } catch {
-    throw new Error("INVALID_ID");
-  }
-}
-
-function parsePositiveInteger(
-  value: unknown,
-  fieldName: string
-): number | undefined {
-  if (value === undefined || value === "") {
-    return undefined;
-  }
-
-  if (typeof value !== "string") {
-    throw new Error(`INVALID_${fieldName.toUpperCase()}`);
-  }
-
-  const parsed = Number(value);
-
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new Error(`INVALID_${fieldName.toUpperCase()}`);
-  }
-
-  return parsed;
-}
+  parseId,
+  parsePositiveInteger,
+  resolveScopedCompanyId,
+} from "../utils/request-parsers.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -83,10 +27,7 @@ function parsePositiveInteger(
 |--------------------------------------------------------------------------
 */
 
-export async function index(
-  req: Request,
-  res: Response
-) {
+export async function index(req: AuthRequest, res: Response) {
   try {
     const page = parsePositiveInteger(req.query.page, "page");
     const limit = parsePositiveInteger(req.query.limit, "limit");
@@ -96,14 +37,9 @@ export async function index(
     }
 
     const search =
-      typeof req.query.search === "string"
-        ? req.query.search.trim()
-        : undefined;
+      typeof req.query.search === "string" ? req.query.search.trim() : undefined;
 
-    const status =
-      typeof req.query.status === "string"
-        ? req.query.status
-        : undefined;
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
 
     if (status && !["draft", "published"].includes(status)) {
       return errorResponse(res, 400, "Invalid payslip status");
@@ -121,6 +57,8 @@ export async function index(
       return errorResponse(res, 400, "Year is invalid");
     }
 
+    const companyId = resolveScopedCompanyId(req);
+
     const result = await getAllPayslips({
       ...(page !== undefined && { page }),
       ...(limit !== undefined && { limit }),
@@ -128,6 +66,7 @@ export async function index(
       ...(status && { status }),
       ...(month !== undefined && { month }),
       ...(year !== undefined && { year }),
+      ...(companyId !== undefined && { companyId }),
     });
 
     const totalPages = result.paginationEnabled
@@ -146,58 +85,33 @@ export async function index(
         limit: result.paginationEnabled ? result.limit : result.total,
         total: result.total,
         totalPages,
-        hasNextPage:
-          result.paginationEnabled && result.page < totalPages,
-        hasPreviousPage:
-          result.paginationEnabled && result.page > 1,
+        hasNextPage: result.paginationEnabled && result.page < totalPages,
+        hasPreviousPage: result.paginationEnabled && result.page > 1,
         summary: result.summary,
       }
     );
   } catch (error) {
     if (error instanceof Error) {
       if (error.message === "INVALID_PAGE") {
-        return errorResponse(
-          res,
-          400,
-          "Page must be a positive integer"
-        );
+        return errorResponse(res, 400, "Page must be a positive integer");
       }
 
       if (error.message === "INVALID_LIMIT") {
-        return errorResponse(
-          res,
-          400,
-          "Limit must be a positive integer"
-        );
+        return errorResponse(res, 400, "Limit must be a positive integer");
       }
 
       if (error.message === "INVALID_MONTH") {
-        return errorResponse(
-          res,
-          400,
-          "Month must be a positive integer"
-        );
+        return errorResponse(res, 400, "Month must be a positive integer");
       }
 
       if (error.message === "INVALID_YEAR") {
-        return errorResponse(
-          res,
-          400,
-          "Year must be a positive integer"
-        );
+        return errorResponse(res, 400, "Year must be a positive integer");
       }
     }
 
-    console.error(
-      "Get payslips error:",
-      error
-    );
+    console.error("Get payslips error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -207,23 +121,14 @@ export async function index(
 |--------------------------------------------------------------------------
 */
 
-export async function show(
-  req: Request,
-  res: Response
-) {
+export async function show(req: Request, res: Response) {
   try {
-    const id =
-      parseId(req.params.id);
+    const id = parseId(req.params.id);
 
-    const payslip =
-      await getPayslipById(id);
+    const payslip = await getPayslipById(id);
 
     if (!payslip) {
-      return errorResponse(
-        res,
-        404,
-        "Payslip not found"
-      );
+      return errorResponse(res, 404, "Payslip not found");
     }
 
     return successResponse(
@@ -233,27 +138,13 @@ export async function show(
       serializeBigInt(payslip)
     );
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === "INVALID_ID"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid payslip ID"
-      );
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid payslip ID");
     }
 
-    console.error(
-      "Get payslip error:",
-      error
-    );
+    console.error("Get payslip error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -263,26 +154,15 @@ export async function show(
 |--------------------------------------------------------------------------
 */
 
-export async function myPayslips(
-  req: AuthRequest,
-  res: Response
-) {
+export async function myPayslips(req: AuthRequest, res: Response) {
   try {
-    const employeeId =
-      req.user?.employeeId;
+    const employeeId = req.user?.employeeId;
 
     if (!employeeId) {
-      return errorResponse(
-        res,
-        403,
-        "This user is not linked to an employee"
-      );
+      return errorResponse(res, 403, "This user is not linked to an employee");
     }
 
-    const payslips =
-      await getPublishedPayslipsByEmployee(
-        BigInt(employeeId)
-      );
+    const payslips = await getPublishedPayslipsByEmployee(BigInt(employeeId));
 
     return successResponse(
       res,
@@ -291,16 +171,9 @@ export async function myPayslips(
       serializeBigInt(payslips)
     );
   } catch (error) {
-    console.error(
-      "Get employee payslips error:",
-      error
-    );
+    console.error("Get employee payslips error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -310,20 +183,10 @@ export async function myPayslips(
 |--------------------------------------------------------------------------
 */
 
-export async function store(
-  req: AuthRequest,
-  res: Response
-) {
+export async function store(req: AuthRequest, res: Response) {
   try {
-    if (
-      !req.body ||
-      Object.keys(req.body).length === 0
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Request body is required"
-      );
+    if (!req.body || Object.keys(req.body).length === 0) {
+      return errorResponse(res, 400, "Request body is required");
     }
 
     const {
@@ -344,27 +207,18 @@ export async function store(
       totalIncome === undefined ||
       totalDeduction === undefined
     ) {
-      return errorResponse(
-        res,
-        400,
-        "Required payslip fields are missing"
-      );
+      return errorResponse(res, 400, "Required payslip fields are missing");
     }
 
-    const month =
-      Number(periodMonth);
+    const month = Number(periodMonth);
 
-    const year =
-      Number(periodYear);
+    const year = Number(periodYear);
 
-    const parsedBasicSalary =
-      Number(basicSalary);
+    const parsedBasicSalary = Number(basicSalary);
 
-    const parsedTotalIncome =
-      Number(totalIncome);
+    const parsedTotalIncome = Number(totalIncome);
 
-    const parsedTotalDeduction =
-      Number(totalDeduction);
+    const parsedTotalDeduction = Number(totalDeduction);
 
     if (
       Number.isNaN(month) ||
@@ -380,91 +234,45 @@ export async function store(
       );
     }
 
-    if (
-      month < 1 ||
-      month > 12
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "periodMonth must be between 1 and 12"
-      );
+    if (month < 1 || month > 12) {
+      return errorResponse(res, 400, "periodMonth must be between 1 and 12");
     }
 
-    if (
-      year < 2000 ||
-      year > 2100
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "periodYear is invalid"
-      );
+    if (year < 2000 || year > 2100) {
+      return errorResponse(res, 400, "periodYear is invalid");
     }
 
-    if (
-      parsedBasicSalary < 0 ||
-      parsedTotalIncome < 0 ||
-      parsedTotalDeduction < 0
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Payslip amounts cannot be negative"
-      );
+    if (parsedBasicSalary < 0 || parsedTotalIncome < 0 || parsedTotalDeduction < 0) {
+      return errorResponse(res, 400, "Payslip amounts cannot be negative");
     }
 
-    if (
-      parsedTotalDeduction >
-      parsedTotalIncome
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Total deduction cannot exceed total income"
-      );
+    if (parsedTotalDeduction > parsedTotalIncome) {
+      return errorResponse(res, 400, "Total deduction cannot exceed total income");
     }
 
-    const allowedStatuses = [
-      "draft",
-      "published",
-    ];
+    const allowedStatuses = ["draft", "published"];
 
-    if (
-      status !== undefined &&
-      !allowedStatuses.includes(status)
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid payslip status"
-      );
+    if (status !== undefined && !allowedStatuses.includes(status)) {
+      return errorResponse(res, 400, "Invalid payslip status");
     }
 
-    const payslip =
-      await createPayslip({
-        employeeId:
-          BigInt(employeeId),
+    const payslip = await createPayslip({
+      employeeId: BigInt(employeeId),
 
-        periodMonth:
-          month,
+      periodMonth: month,
 
-        periodYear:
-          year,
+      periodYear: year,
 
-        basicSalary:
-          parsedBasicSalary,
+      basicSalary: parsedBasicSalary,
 
-        totalIncome:
-          parsedTotalIncome,
+      totalIncome: parsedTotalIncome,
 
-        totalDeduction:
-          parsedTotalDeduction,
+      totalDeduction: parsedTotalDeduction,
 
-        ...(status !== undefined && {
-          status,
-        }),
-      });
+      ...(status !== undefined && {
+        status,
+      }),
+    });
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -500,24 +308,13 @@ export async function store(
       }
 
       if (error.code === "P2003") {
-        return errorResponse(
-          res,
-          400,
-          "Invalid employee reference"
-        );
+        return errorResponse(res, 400, "Invalid employee reference");
       }
     }
 
-    console.error(
-      "Create payslip error:",
-      error
-    );
+    console.error("Create payslip error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -527,62 +324,33 @@ export async function store(
 |--------------------------------------------------------------------------
 */
 
-export async function update(
-  req: AuthRequest,
-  res: Response
-) {
+export async function update(req: AuthRequest, res: Response) {
   try {
-    const id =
-      parseId(req.params.id);
+    const id = parseId(req.params.id);
 
-    if (
-      !req.body ||
-      Object.keys(req.body).length === 0
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Request body is required"
-      );
+    if (!req.body || Object.keys(req.body).length === 0) {
+      return errorResponse(res, 400, "Request body is required");
     }
 
-    const {
-      basicSalary,
-      totalIncome,
-      totalDeduction,
-      status,
-    } = req.body;
+    const { basicSalary, totalIncome, totalDeduction, status } = req.body;
 
-    const allowedStatuses = [
-      "draft",
-      "published",
-    ];
+    const allowedStatuses = ["draft", "published"];
 
-    if (
-      status !== undefined &&
-      !allowedStatuses.includes(status)
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid payslip status"
-      );
+    if (status !== undefined && !allowedStatuses.includes(status)) {
+      return errorResponse(res, 400, "Invalid payslip status");
     }
 
     const parsedData = {
       ...(basicSalary !== undefined && {
-        basicSalary:
-          Number(basicSalary),
+        basicSalary: Number(basicSalary),
       }),
 
       ...(totalIncome !== undefined && {
-        totalIncome:
-          Number(totalIncome),
+        totalIncome: Number(totalIncome),
       }),
 
       ...(totalDeduction !== undefined && {
-        totalDeduction:
-          Number(totalDeduction),
+        totalDeduction: Number(totalDeduction),
       }),
 
       ...(status !== undefined && {
@@ -590,32 +358,17 @@ export async function update(
       }),
     };
 
-    if (
-      Object.keys(parsedData).length === 0
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "No fields provided for update"
-      );
+    if (Object.keys(parsedData).length === 0) {
+      return errorResponse(res, 400, "No fields provided for update");
     }
 
     const numericValues = [
       parsedData.basicSalary,
       parsedData.totalIncome,
       parsedData.totalDeduction,
-    ].filter(
-      (value) =>
-        value !== undefined
-    );
+    ].filter((value) => value !== undefined);
 
-    if (
-      numericValues.some(
-        (value) =>
-          Number.isNaN(value) ||
-          value! < 0
-      )
-    ) {
+    if (numericValues.some((value) => Number.isNaN(value) || value! < 0)) {
       return errorResponse(
         res,
         400,
@@ -623,41 +376,23 @@ export async function update(
       );
     }
 
-    const existingPayslip =
-      await getPayslipById(id);
+    const existingPayslip = await getPayslipById(id);
 
     if (!existingPayslip) {
-      return errorResponse(
-        res,
-        404,
-        "Payslip not found"
-      );
+      return errorResponse(res, 404, "Payslip not found");
     }
 
     const finalTotalIncome =
-      parsedData.totalIncome ??
-      Number(existingPayslip.totalIncome);
+      parsedData.totalIncome ?? Number(existingPayslip.totalIncome);
 
     const finalTotalDeduction =
-      parsedData.totalDeduction ??
-      Number(existingPayslip.totalDeduction);
+      parsedData.totalDeduction ?? Number(existingPayslip.totalDeduction);
 
-    if (
-      finalTotalDeduction >
-      finalTotalIncome
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Total deduction cannot exceed total income"
-      );
+    if (finalTotalDeduction > finalTotalIncome) {
+      return errorResponse(res, 400, "Total deduction cannot exceed total income");
     }
 
-    const payslip =
-      await updatePayslip(
-        id,
-        parsedData
-      );
+    const payslip = await updatePayslip(id, parsedData);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -681,38 +416,16 @@ export async function update(
       serializeBigInt(payslip)
     );
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === "INVALID_ID"
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Invalid payslip ID"
-      );
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid payslip ID");
     }
 
-    if (
-      error instanceof Error &&
-      error.message ===
-        "PAYSLIP_NOT_FOUND"
-    ) {
-      return errorResponse(
-        res,
-        404,
-        "Payslip not found"
-      );
+    if (error instanceof Error && error.message === "PAYSLIP_NOT_FOUND") {
+      return errorResponse(res, 404, "Payslip not found");
     }
 
-    console.error(
-      "Update payslip error:",
-      error
-    );
+    console.error("Update payslip error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }

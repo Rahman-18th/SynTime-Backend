@@ -1,8 +1,6 @@
 import prisma from "../config/prisma.js";
 
-import type {
-  Prisma,
-} from "../generated/prisma/client.js";
+import type { Prisma } from "../generated/prisma/client.js";
 
 interface PayslipQueryOptions {
   page?: number;
@@ -11,28 +9,32 @@ interface PayslipQueryOptions {
   status?: string;
   month?: number;
   year?: number;
+  companyId?: bigint;
 }
 
-export async function getAllPayslips(
-  options: PayslipQueryOptions = {}
-) {
+export async function getAllPayslips(options: PayslipQueryOptions = {}) {
   const baseWhere: Prisma.PayslipWhereInput = {};
+  const employeeFilter: Prisma.EmployeeWhereInput = {};
+
+  if (options.companyId !== undefined) {
+    employeeFilter.companyId = options.companyId;
+  }
 
   if (options.search) {
     const search = options.search.trim();
 
     if (search) {
-      baseWhere.employee = {
-        is: {
-          OR: [
-            { employeeNumber: { contains: search, mode: "insensitive" } },
-            { firstName: { contains: search, mode: "insensitive" } },
-            { lastName: { contains: search, mode: "insensitive" } },
-            { email: { contains: search, mode: "insensitive" } },
-          ],
-        },
-      };
+      employeeFilter.OR = [
+        { employeeNumber: { contains: search, mode: "insensitive" } },
+        { firstName: { contains: search, mode: "insensitive" } },
+        { lastName: { contains: search, mode: "insensitive" } },
+        { email: { contains: search, mode: "insensitive" } },
+      ];
     }
+  }
+
+  if (Object.keys(employeeFilter).length > 0) {
+    baseWhere.employee = { is: employeeFilter };
   }
 
   if (options.month !== undefined) {
@@ -48,41 +50,34 @@ export async function getAllPayslips(
     ...(options.status && { status: options.status }),
   };
 
-  const paginationEnabled =
-    options.page !== undefined || options.limit !== undefined;
+  const paginationEnabled = options.page !== undefined || options.limit !== undefined;
   const page = options.page ?? 1;
   const limit = options.limit ?? 10;
 
-  const [
-    payslips,
-    total,
-    totalRecords,
-    published,
-    draft,
-    payrollAggregate,
-  ] = await prisma.$transaction([
-    prisma.payslip.findMany({
-      where,
-      include: { employee: true },
-      orderBy: [
-        { periodYear: "desc" },
-        { periodMonth: "desc" },
-        { createdAt: "desc" },
-      ],
-      ...(paginationEnabled && {
-        skip: (page - 1) * limit,
-        take: limit,
+  const [payslips, total, totalRecords, published, draft, payrollAggregate] =
+    await prisma.$transaction([
+      prisma.payslip.findMany({
+        where,
+        include: { employee: true },
+        orderBy: [
+          { periodYear: "desc" },
+          { periodMonth: "desc" },
+          { createdAt: "desc" },
+        ],
+        ...(paginationEnabled && {
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
       }),
-    }),
-    prisma.payslip.count({ where }),
-    prisma.payslip.count({ where: baseWhere }),
-    prisma.payslip.count({ where: { ...baseWhere, status: "published" } }),
-    prisma.payslip.count({ where: { ...baseWhere, status: "draft" } }),
-    prisma.payslip.aggregate({
-      where: baseWhere,
-      _sum: { takeHomePay: true },
-    }),
-  ]);
+      prisma.payslip.count({ where }),
+      prisma.payslip.count({ where: baseWhere }),
+      prisma.payslip.count({ where: { ...baseWhere, status: "published" } }),
+      prisma.payslip.count({ where: { ...baseWhere, status: "draft" } }),
+      prisma.payslip.aggregate({
+        where: baseWhere,
+        _sum: { takeHomePay: true },
+      }),
+    ]);
 
   return {
     payslips,
@@ -99,36 +94,24 @@ export async function getAllPayslips(
   };
 }
 
-export async function getPayslipById(
-  id: bigint
-) {
+export async function getPayslipById(id: bigint) {
   return prisma.payslip.findUnique({
     where: { id },
     include: { employee: true },
   });
 }
 
-export async function getPayslipsByEmployee(
-  employeeId: bigint
-) {
+export async function getPayslipsByEmployee(employeeId: bigint) {
   return prisma.payslip.findMany({
     where: { employeeId },
-    orderBy: [
-      { periodYear: "desc" },
-      { periodMonth: "desc" },
-    ],
+    orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
   });
 }
 
-export async function getPublishedPayslipsByEmployee(
-  employeeId: bigint
-) {
+export async function getPublishedPayslipsByEmployee(employeeId: bigint) {
   return prisma.payslip.findMany({
     where: { employeeId, status: "published" },
-    orderBy: [
-      { periodYear: "desc" },
-      { periodMonth: "desc" },
-    ],
+    orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
   });
 }
 
@@ -174,10 +157,8 @@ export async function updatePayslip(
     throw new Error("PAYSLIP_NOT_FOUND");
   }
 
-  const totalIncome =
-    data.totalIncome ?? Number(existingPayslip.totalIncome);
-  const totalDeduction =
-    data.totalDeduction ?? Number(existingPayslip.totalDeduction);
+  const totalIncome = data.totalIncome ?? Number(existingPayslip.totalIncome);
+  const totalDeduction = data.totalDeduction ?? Number(existingPayslip.totalDeduction);
   const takeHomePay = totalIncome - totalDeduction;
 
   return prisma.payslip.update({

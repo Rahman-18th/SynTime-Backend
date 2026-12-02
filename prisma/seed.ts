@@ -55,7 +55,6 @@ const hrDepartment = await prisma.department.upsert({
   },
 });
 
-
 let office = await prisma.office.findFirst({
   where: {
     companyId: company.id,
@@ -69,13 +68,12 @@ if (!office) {
       companyId: company.id,
       name: "Head Office",
       address: "Jakarta",
-      latitude: -6.2000000,
+      latitude: -6.2,
       longitude: 106.8166667,
       allowedRadiusMeters: 150,
     },
   });
 }
-
 
 async function main() {
   const adminRole = await prisma.role.upsert({
@@ -90,9 +88,6 @@ async function main() {
   });
 
   const passwordHash = await bcrypt.hash("Admin123!", 12);
-
-
-  
 
   const adminUser = await prisma.user.upsert({
     where: {
@@ -136,7 +131,6 @@ main()
     await prisma.$disconnect();
   });
 
-
 const employeeRole = await prisma.role.upsert({
   where: {
     name: "employee",
@@ -155,31 +149,27 @@ const testEmployee = await prisma.employee.findFirst({
 });
 
 if (!testEmployee) {
-  throw new Error(
-    "Test employee EMP-2026001 not found"
-  );
+  throw new Error("Test employee EMP-2026001 not found");
 }
 
-const employeePasswordHash =
-  await bcrypt.hash("Employee123!", 12);
+const employeePasswordHash = await bcrypt.hash("Employee123!", 12);
 
-const employeeUser =
-  await prisma.user.upsert({
-    where: {
-      email: "employee@syntime.local",
-    },
-    update: {
-      employeeId: testEmployee.id,
-      passwordHash: employeePasswordHash,
-      isActive: true,
-    },
-    create: {
-      employeeId: testEmployee.id,
-      email: "employee@syntime.local",
-      passwordHash: employeePasswordHash,
-      isActive: true,
-    },
-  });
+const employeeUser = await prisma.user.upsert({
+  where: {
+    email: "employee@syntime.local",
+  },
+  update: {
+    employeeId: testEmployee.id,
+    passwordHash: employeePasswordHash,
+    isActive: true,
+  },
+  create: {
+    employeeId: testEmployee.id,
+    email: "employee@syntime.local",
+    passwordHash: employeePasswordHash,
+    isActive: true,
+  },
+});
 
 await prisma.userRole.upsert({
   where: {
@@ -195,10 +185,7 @@ await prisma.userRole.upsert({
   },
 });
 
-console.log(
-  "Employee user:",
-  employeeUser.email
-);
+console.log("Employee user:", employeeUser.email);
 
 console.log("Organization seeded");
 console.log("Company ID:", company.id.toString());

@@ -1,30 +1,16 @@
-import {
-  Router,
-} from "express";
+import { Router } from "express";
 
-import {
-  authenticateToken,
-} from "../middleware/auth.middleware.js";
+import { authenticateToken } from "../middleware/auth.middleware.js";
 
-import {
-  authorizeRoles,
-} from "../middleware/role.middleware.js";
+import { authorizeRoles } from "../middleware/role.middleware.js";
 
-import {
-  authorizePermission,
-} from "../middleware/permission.middleware.js";
+import { authorizePermission } from "../middleware/permission.middleware.js";
 
-import {
-  myDashboard,
-  adminDashboard,
-} from "../controllers/dashboard.controller.js";
+import { myDashboard, adminDashboard } from "../controllers/dashboard.controller.js";
 
-const router =
-  Router();
+const router = Router();
 
-router.use(
-  authenticateToken
-);
+router.use(authenticateToken);
 
 /*
 |--------------------------------------------------------------------------
@@ -32,13 +18,7 @@ router.use(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-  "/me",
-  authorizeRoles(
-    "employee"
-  ),
-  myDashboard
-);
+router.get("/me", authorizeRoles("employee"), myDashboard);
 
 /*
 |--------------------------------------------------------------------------
@@ -46,10 +26,6 @@ router.get(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-  "/admin",
-  authorizePermission("dashboard.view"),
-  adminDashboard
-);
+router.get("/admin", authorizePermission("dashboard.view"), adminDashboard);
 
 export default router;

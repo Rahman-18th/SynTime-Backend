@@ -1,6 +1,4 @@
-import {
-  Router,
-} from "express";
+import { Router } from "express";
 
 import {
   assignPermission,
@@ -13,16 +11,11 @@ import {
   usersIndex,
 } from "../controllers/rbac.controller.js";
 
-import {
-  authenticateToken,
-} from "../middleware/auth.middleware.js";
+import { authenticateToken } from "../middleware/auth.middleware.js";
 
-import {
-  authorizePermission,
-} from "../middleware/permission.middleware.js";
+import { authorizePermission } from "../middleware/permission.middleware.js";
 
-const router =
-  Router();
+const router = Router();
 
 /*
 |--------------------------------------------------------------------------
@@ -30,9 +23,7 @@ const router =
 |--------------------------------------------------------------------------
 */
 
-router.use(
-  authenticateToken
-);
+router.use(authenticateToken);
 
 /*
 |--------------------------------------------------------------------------
@@ -40,17 +31,9 @@ router.use(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-  "/roles",
-  authorizePermission("rbac.view"),
-  rolesIndex
-);
+router.get("/roles", authorizePermission("rbac.view"), rolesIndex);
 
-router.get(
-  "/roles/:id",
-  authorizePermission("rbac.view"),
-  roleShow
-);
+router.get("/roles/:id", authorizePermission("rbac.view"), roleShow);
 
 /*
 |--------------------------------------------------------------------------
@@ -58,11 +41,7 @@ router.get(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-  "/permissions",
-  authorizePermission("rbac.view"),
-  permissionsIndex
-);
+router.get("/permissions", authorizePermission("rbac.view"), permissionsIndex);
 
 /*
 |--------------------------------------------------------------------------
@@ -88,11 +67,7 @@ router.delete(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-  "/users",
-  authorizePermission("rbac.view"),
-  usersIndex
-);
+router.get("/users", authorizePermission("rbac.view"), usersIndex);
 
 /*
 |--------------------------------------------------------------------------

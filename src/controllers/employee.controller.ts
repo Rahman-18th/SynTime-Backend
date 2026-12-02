@@ -1,8 +1,6 @@
 import type { Request, Response } from "express";
 
-import type {
-  AuthRequest,
-} from "../middleware/auth.middleware.js";
+import type { AuthRequest } from "../middleware/auth.middleware.js";
 
 import {
   createEmployee,
@@ -12,66 +10,34 @@ import {
   updateEmployeeStatus,
 } from "../services/employee.service.js";
 
-import {
-  isPrismaKnownError,
-} from "../utils/prisma-error.js";
+import { isPrismaKnownError } from "../utils/prisma-error.js";
+
+import { writeAuditLog } from "../utils/audit.js";
+
+import { getAuditContext } from "../utils/audit-context.js";
 
 import {
-  writeAuditLog,
-} from "../utils/audit.js";
-
-import {
-  getAuditContext,
-} from "../utils/audit-context.js";
-
-import {
-  successResponse,
   errorResponse,
+  serializeValue as serializeBigInt,
+  successResponse,
 } from "../utils/api-response.js";
+import {
+  parseId,
+  parsePositiveInteger,
+  resolveScopedCompanyId,
+} from "../utils/request-parsers.js";
 
-/*
-|--------------------------------------------------------------------------
-| Helpers
-|--------------------------------------------------------------------------
-*/
-
-function serializeBigInt(data: unknown) {
-  return JSON.parse(
-    JSON.stringify(data, (_, value) =>
-      typeof value === "bigint"
-        ? value.toString()
-        : value
-    )
-  );
-}
-
-function parseEmployeeId(
-  id: string | string[] | undefined
-): bigint {
-  if (!id || Array.isArray(id)) {
-    throw new Error("INVALID_EMPLOYEE_ID");
-  }
-
+function parseEmployeeId(id: string | string[] | undefined): bigint {
   try {
-    return BigInt(id);
+    return parseId(id);
   } catch {
     throw new Error("INVALID_EMPLOYEE_ID");
   }
 }
 
-function handleInvalidEmployeeId(
-  error: unknown,
-  res: Response
-) {
-  if (
-    error instanceof Error &&
-    error.message === "INVALID_EMPLOYEE_ID"
-  ) {
-    errorResponse(
-      res,
-      400,
-      "Invalid employee ID"
-    );
+function handleInvalidEmployeeId(error: unknown, res: Response) {
+  if (error instanceof Error && error.message === "INVALID_EMPLOYEE_ID") {
+    errorResponse(res, 400, "Invalid employee ID");
 
     return true;
   }
@@ -79,64 +45,19 @@ function handleInvalidEmployeeId(
   return false;
 }
 
-function parsePositiveInteger(
-  value: unknown,
-  fieldName: string
-): number | undefined {
-  if (
-    value === undefined ||
-    value === ""
-  ) {
+function parseDepartmentId(value: unknown): bigint | undefined {
+  if (value === undefined || value === "") {
     return undefined;
   }
 
-  if (
-    typeof value !== "string"
-  ) {
-    throw new Error(
-      `INVALID_${fieldName.toUpperCase()}`
-    );
-  }
-
-  const parsed =
-    Number(value);
-
-  if (
-    !Number.isInteger(parsed) ||
-    parsed <= 0
-  ) {
-    throw new Error(
-      `INVALID_${fieldName.toUpperCase()}`
-    );
-  }
-
-  return parsed;
-}
-
-function parseDepartmentId(
-  value: unknown
-): bigint | undefined {
-  if (
-    value === undefined ||
-    value === ""
-  ) {
-    return undefined;
-  }
-
-  if (
-    typeof value !== "string"
-  ) {
-    throw new Error(
-      "INVALID_DEPARTMENT_ID"
-    );
+  if (typeof value !== "string") {
+    throw new Error("INVALID_DEPARTMENT_ID");
   }
 
   try {
     return BigInt(value);
   } catch {
-    throw new Error(
-      "INVALID_DEPARTMENT_ID"
-    );
+    throw new Error("INVALID_DEPARTMENT_ID");
   }
 }
 
@@ -146,53 +67,21 @@ function parseDepartmentId(
 |--------------------------------------------------------------------------
 */
 
-export async function index(
-  req: Request,
-  res: Response
-) {
+export async function index(req: AuthRequest, res: Response) {
   try {
-    const page =
-      parsePositiveInteger(
-        req.query.page,
-        "page"
-      );
+    const page = parsePositiveInteger(req.query.page, "page");
+    const limit = parsePositiveInteger(req.query.limit, "limit");
 
-    const limit =
-      parsePositiveInteger(
-        req.query.limit,
-        "limit"
-      );
-
-    if (
-      limit !== undefined &&
-      limit > 100
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "Limit cannot exceed 100"
-      );
+    if (limit !== undefined && limit > 100) {
+      return errorResponse(res, 400, "Limit cannot exceed 100");
     }
 
     const search =
-      typeof req.query.search ===
-      "string"
-        ? req.query.search.trim()
-        : undefined;
+      typeof req.query.search === "string" ? req.query.search.trim() : undefined;
 
-    const status =
-      typeof req.query.status ===
-      "string"
-        ? req.query.status
-        : undefined;
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
 
-    if (
-      status &&
-      ![
-        "active",
-        "inactive",
-      ].includes(status)
-    ) {
+    if (status && !["active", "inactive"].includes(status)) {
       return errorResponse(
         res,
         400,
@@ -200,59 +89,32 @@ export async function index(
       );
     }
 
-    const departmentId =
-      parseDepartmentId(
-        req.query.departmentId
-      );
+    const departmentId = parseDepartmentId(req.query.departmentId);
+    const companyId = resolveScopedCompanyId(req);
 
-    const result =
-      await getAllEmployees({
-        ...(page !== undefined && {
-          page,
-        }),
-        ...(limit !== undefined && {
-          limit,
-        }),
-        ...(search && {
-          search,
-        }),
-        ...(status && {
-          status,
-        }),
-        ...(departmentId !==
-          undefined && {
-          departmentId,
-        }),
-      });
+    const result = await getAllEmployees({
+      ...(page !== undefined && { page }),
+      ...(limit !== undefined && { limit }),
+      ...(search && { search }),
+      ...(status && { status }),
+      ...(departmentId !== undefined && { departmentId }),
+      ...(companyId !== undefined && { companyId }),
+    });
 
-    const totalPages =
-      result.paginationEnabled
-        ? Math.ceil(
-            result.total /
-              result.limit
-          )
-        : result.total > 0
-          ? 1
-          : 0;
+    const totalPages = result.paginationEnabled
+      ? Math.ceil(result.total / result.limit)
+      : result.total > 0
+        ? 1
+        : 0;
 
     const meta = {
-      page:
-        result.paginationEnabled
-          ? result.page
-          : 1,
-      limit:
-        result.paginationEnabled
-          ? result.limit
-          : result.total,
-      total:
-        result.total,
+      page: result.paginationEnabled ? result.page : 1,
+      limit: result.paginationEnabled ? result.limit : result.total,
+      total: result.total,
       totalPages,
-      hasNextPage:
-        result.paginationEnabled &&
-        result.page < totalPages,
-      hasPreviousPage:
-        result.paginationEnabled &&
-        result.page > 1,
+      hasNextPage: result.paginationEnabled && result.page < totalPages,
+      hasPreviousPage: result.paginationEnabled && result.page > 1,
+      summary: result.summary,
     };
 
     return successResponse(
@@ -263,53 +125,23 @@ export async function index(
       meta
     );
   } catch (error) {
-    if (
-      error instanceof Error
-    ) {
-      if (
-        error.message ===
-        "INVALID_PAGE"
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "Page must be a positive integer"
-        );
+    if (error instanceof Error) {
+      if (error.message === "INVALID_PAGE") {
+        return errorResponse(res, 400, "Page must be a positive integer");
       }
 
-      if (
-        error.message ===
-        "INVALID_LIMIT"
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "Limit must be a positive integer"
-        );
+      if (error.message === "INVALID_LIMIT") {
+        return errorResponse(res, 400, "Limit must be a positive integer");
       }
 
-      if (
-        error.message ===
-        "INVALID_DEPARTMENT_ID"
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "Invalid department ID"
-        );
+      if (error.message === "INVALID_DEPARTMENT_ID") {
+        return errorResponse(res, 400, "Invalid department ID");
       }
     }
 
-    console.error(
-      "Get employees error:",
-      error
-    );
+    console.error("Get employees error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -319,23 +151,14 @@ export async function index(
 |--------------------------------------------------------------------------
 */
 
-export async function show(
-  req: Request,
-  res: Response
-) {
+export async function show(req: Request, res: Response) {
   try {
-    const id =
-      parseEmployeeId(req.params.id);
+    const id = parseEmployeeId(req.params.id);
 
-    const employee =
-      await getEmployeeById(id);
+    const employee = await getEmployeeById(id);
 
     if (!employee) {
-      return errorResponse(
-        res,
-        404,
-        "Employee not found"
-      );
+      return errorResponse(res, 404, "Employee not found");
     }
 
     return successResponse(
@@ -345,25 +168,13 @@ export async function show(
       serializeBigInt(employee)
     );
   } catch (error) {
-    if (
-      handleInvalidEmployeeId(
-        error,
-        res
-      )
-    ) {
+    if (handleInvalidEmployeeId(error, res)) {
       return;
     }
 
-    console.error(
-      "Get employee error:",
-      error
-    );
+    console.error("Get employee error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -373,15 +184,9 @@ export async function show(
 |--------------------------------------------------------------------------
 */
 
-export async function store(
-  req: AuthRequest,
-  res: Response
-) {
+export async function store(req: AuthRequest, res: Response) {
   try {
-    if (
-      !req.body ||
-      Object.keys(req.body).length === 0
-    ) {
+    if (!req.body || Object.keys(req.body).length === 0) {
       return errorResponse(res, 400, "Request body is required");
     }
 
@@ -411,14 +216,11 @@ export async function store(
     }
 
     const employeeData = {
-      companyId:
-        BigInt(companyId),
+      companyId: BigInt(companyId),
 
-      departmentId:
-        BigInt(departmentId),
+      departmentId: BigInt(departmentId),
 
-      officeId:
-        BigInt(officeId),
+      officeId: BigInt(officeId),
 
       employeeNumber,
       firstName,
@@ -445,30 +247,20 @@ export async function store(
       }),
     };
 
-    const employee =
-      await createEmployee(
-        employeeData
-      );
+    const employee = await createEmployee(employeeData);
 
     await writeAuditLog({
       ...(req.user?.userId && {
-        actorUserId:
-          BigInt(
-            req.user.userId
-          ),
+        actorUserId: BigInt(req.user.userId),
       }),
 
-      action:
-        "employee.created",
+      action: "employee.created",
 
-      entityType:
-        "employee",
+      entityType: "employee",
 
-      entityId:
-        employee.id.toString(),
+      entityId: employee.id.toString(),
 
-      description:
-        `Created employee ${firstName}`,
+      description: `Created employee ${firstName}`,
 
       metadata: {
         employeeNumber,
@@ -486,33 +278,22 @@ export async function store(
     );
   } catch (error) {
     if (isPrismaKnownError(error)) {
-  if (error.code === "P2002") {
-    return errorResponse(
-      res,
-      409,
-      "Employee number or email already exists"
-    );
-  }
+      if (error.code === "P2002") {
+        return errorResponse(res, 409, "Employee number or email already exists");
+      }
 
-  if (error.code === "P2003") {
-    return errorResponse(
-      res,
-      400,
-      "Invalid company, department, or office reference"
-    );
-  }
-}
+      if (error.code === "P2003") {
+        return errorResponse(
+          res,
+          400,
+          "Invalid company, department, or office reference"
+        );
+      }
+    }
 
-console.error(
-  "Create employee error:",
-  error
-);
+    console.error("Create employee error:", error);
 
-return errorResponse(
-  res,
-  500,
-  "Internal server error"
-);
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -522,18 +303,11 @@ return errorResponse(
 |--------------------------------------------------------------------------
 */
 
-export async function update(
-  req: AuthRequest,
-  res: Response
-) {
+export async function update(req: AuthRequest, res: Response) {
   try {
-    const id =
-      parseEmployeeId(req.params.id);
+    const id = parseEmployeeId(req.params.id);
 
-    if (
-      !req.body ||
-      Object.keys(req.body).length === 0
-    ) {
+    if (!req.body || Object.keys(req.body).length === 0) {
       return res.status(400).json({
         success: false,
         message: "Request body is required",
@@ -554,13 +328,11 @@ export async function update(
 
     const employeeData = {
       ...(departmentId !== undefined && {
-        departmentId:
-          BigInt(departmentId),
+        departmentId: BigInt(departmentId),
       }),
 
       ...(officeId !== undefined && {
-        officeId:
-          BigInt(officeId),
+        officeId: BigInt(officeId),
       }),
 
       ...(firstName !== undefined && {
@@ -592,21 +364,11 @@ export async function update(
       }),
     };
 
-    if (
-      Object.keys(employeeData).length === 0
-    ) {
-     return errorResponse(
-  res,
-  400,
-  "No fields provided for update"
-);
+    if (Object.keys(employeeData).length === 0) {
+      return errorResponse(res, 400, "No fields provided for update");
     }
 
-    const employee =
-      await updateEmployee(
-        id,
-        employeeData
-      );
+    const employee = await updateEmployee(id, employeeData);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -623,57 +385,33 @@ export async function update(
     });
 
     return successResponse(
-  res,
-  200,
-  "Employee updated successfully",
-  serializeBigInt(employee)
-);
+      res,
+      200,
+      "Employee updated successfully",
+      serializeBigInt(employee)
+    );
   } catch (error) {
-    if (
-      handleInvalidEmployeeId(
-        error,
-        res
-      )
-    ) {
+    if (handleInvalidEmployeeId(error, res)) {
       return;
     }
 
     if (isPrismaKnownError(error)) {
-  if (error.code === "P2002") {
-    return errorResponse(
-      res,
-      409,
-      "Employee number or email already exists"
-    );
-  }
+      if (error.code === "P2002") {
+        return errorResponse(res, 409, "Employee number or email already exists");
+      }
 
-  if (error.code === "P2003") {
-    return errorResponse(
-      res,
-      400,
-      "Invalid department or office reference"
-    );
-  }
+      if (error.code === "P2003") {
+        return errorResponse(res, 400, "Invalid department or office reference");
+      }
 
-  if (error.code === "P2025") {
-    return errorResponse(
-      res,
-      404,
-      "Employee not found"
-    );
-  }
+      if (error.code === "P2025") {
+        return errorResponse(res, 404, "Employee not found");
+      }
 
-  console.error(
-  "Update employee error:",
-  error
-);
+      console.error("Update employee error:", error);
 
-return errorResponse(
-  res,
-  500,
-  "Internal server error"
-);
-}
+      return errorResponse(res, 500, "Internal server error");
+    }
   }
 }
 
@@ -683,18 +421,11 @@ return errorResponse(
 |--------------------------------------------------------------------------
 */
 
-export async function updateStatus(
-  req: AuthRequest,
-  res: Response
-) {
+export async function updateStatus(req: AuthRequest, res: Response) {
   try {
-    const id =
-      parseEmployeeId(req.params.id);
+    const id = parseEmployeeId(req.params.id);
 
-    if (
-      !req.body ||
-      Object.keys(req.body).length === 0
-    ) {
+    if (!req.body || Object.keys(req.body).length === 0) {
       return res.status(400).json({
         success: false,
         message: "Request body is required",
@@ -704,31 +435,20 @@ export async function updateStatus(
     const { status } = req.body;
 
     if (!status) {
-  return errorResponse(
-    res,
-    400,
-    "Status is required"
-  );
-}
+      return errorResponse(res, 400, "Status is required");
+    }
 
-    const allowedStatuses = [
-      "active",
-      "inactive",
-    ];
+    const allowedStatuses = ["active", "inactive"];
 
     if (!allowedStatuses.includes(status)) {
-  return errorResponse(
-    res,
-    400,
-    "Invalid employee status. Use active or inactive."
-  );
-}
-
-    const employee =
-      await updateEmployeeStatus(
-        id,
-        status
+      return errorResponse(
+        res,
+        400,
+        "Invalid employee status. Use active or inactive."
       );
+    }
+
+    const employee = await updateEmployeeStatus(id, status);
 
     await writeAuditLog({
       ...(req.user?.userId && {
@@ -743,31 +463,20 @@ export async function updateStatus(
     });
 
     return successResponse(
-  res,
-  200,
-  "Employee status updated successfully",
-  serializeBigInt(employee)
-);
+      res,
+      200,
+      "Employee status updated successfully",
+      serializeBigInt(employee)
+    );
   } catch (error) {
     if (isPrismaKnownError(error)) {
-  if (error.code === "P2025") {
-    return errorResponse(
-      res,
-      404,
-      "Employee not found"
-    );
-  }
-}
+      if (error.code === "P2025") {
+        return errorResponse(res, 404, "Employee not found");
+      }
+    }
 
-console.error(
-  "Update employee status error:",
-  error
-);
+    console.error("Update employee status error:", error);
 
-return errorResponse(
-  res,
-  500,
-  "Internal server error"
-);
+    return errorResponse(res, 500, "Internal server error");
   }
 }

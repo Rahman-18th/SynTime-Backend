@@ -1,11 +1,6 @@
-import type {
-  Request,
-  Response,
-} from "express";
+import type { Request, Response } from "express";
 
-import type {
-  AuthRequest,
-} from "../middleware/auth.middleware.js";
+import type { AuthRequest } from "../middleware/auth.middleware.js";
 
 import {
   getAllSettings,
@@ -13,18 +8,11 @@ import {
   validateSettingsReferences,
 } from "../services/setting.service.js";
 
-import {
-  errorResponse,
-  successResponse,
-} from "../utils/api-response.js";
+import { errorResponse, successResponse } from "../utils/api-response.js";
 
-import {
-  writeAuditLog,
-} from "../utils/audit.js";
+import { writeAuditLog } from "../utils/audit.js";
 
-import {
-  getAuditContext,
-} from "../utils/audit-context.js";
+import { getAuditContext } from "../utils/audit-context.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -32,17 +20,11 @@ import {
 |--------------------------------------------------------------------------
 */
 
-function isValidTimezone(
-  value: string
-) {
+function isValidTimezone(value: string) {
   try {
-    new Intl.DateTimeFormat(
-      "en-US",
-      {
-        timeZone:
-          value,
-      }
-    );
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: value,
+    });
 
     return true;
   } catch {
@@ -56,31 +38,29 @@ function isValidTimezone(
 |--------------------------------------------------------------------------
 */
 
-export async function index(
-  req: Request,
-  res: Response
-) {
+export async function publicIndex(_req: Request, res: Response) {
   try {
-    const settings =
-      await getAllSettings();
+    const settings = await getAllSettings();
 
-    return successResponse(
-      res,
-      200,
-      "Settings retrieved successfully",
-      settings
-    );
+    return successResponse(res, 200, "Public settings retrieved successfully", {
+      system_name: settings.system_name,
+      timezone: settings.timezone,
+    });
   } catch (error) {
-    console.error(
-      "Get settings error:",
-      error
-    );
+    console.error("Get public settings error:", error);
+    return errorResponse(res, 500, "Internal server error");
+  }
+}
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+export async function index(req: Request, res: Response) {
+  try {
+    const settings = await getAllSettings();
+
+    return successResponse(res, 200, "Settings retrieved successfully", settings);
+  } catch (error) {
+    console.error("Get settings error:", error);
+
+    return errorResponse(res, 500, "Internal server error");
   }
 }
 
@@ -90,10 +70,7 @@ export async function index(
 |--------------------------------------------------------------------------
 */
 
-export async function update(
-  req: AuthRequest,
-  res: Response
-) {
+export async function update(req: AuthRequest, res: Response) {
   try {
     const {
       timezone,
@@ -101,14 +78,9 @@ export async function update(
       default_office_id,
       default_attendance_radius,
       system_name,
-    } =
-      req.body ?? {};
+    } = req.body ?? {};
 
-    const payload:
-      Record<
-        string,
-        string
-      > = {};
+    const payload: Record<string, string> = {};
 
     /*
     |--------------------------------------------------------------------------
@@ -116,39 +88,18 @@ export async function update(
     |--------------------------------------------------------------------------
     */
 
-    if (
-      timezone !==
-      undefined
-    ) {
-      if (
-        typeof timezone !==
-        "string"
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "Timezone must be a string"
-        );
+    if (timezone !== undefined) {
+      if (typeof timezone !== "string") {
+        return errorResponse(res, 400, "Timezone must be a string");
       }
 
-      const value =
-        timezone.trim();
+      const value = timezone.trim();
 
-      if (
-        !value ||
-        !isValidTimezone(
-          value
-        )
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "Invalid timezone"
-        );
+      if (!value || !isValidTimezone(value)) {
+        return errorResponse(res, 400, "Invalid timezone");
       }
 
-      payload.timezone =
-        value;
+      payload.timezone = value;
     }
 
     /*
@@ -157,24 +108,12 @@ export async function update(
     |--------------------------------------------------------------------------
     */
 
-    if (
-      default_company_id !==
-      undefined
-    ) {
-      if (
-        typeof default_company_id !==
-        "string"
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "Default company ID must be a string"
-        );
+    if (default_company_id !== undefined) {
+      if (typeof default_company_id !== "string") {
+        return errorResponse(res, 400, "Default company ID must be a string");
       }
 
-      payload.default_company_id =
-        default_company_id
-          .trim();
+      payload.default_company_id = default_company_id.trim();
     }
 
     /*
@@ -183,24 +122,12 @@ export async function update(
     |--------------------------------------------------------------------------
     */
 
-    if (
-      default_office_id !==
-      undefined
-    ) {
-      if (
-        typeof default_office_id !==
-        "string"
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "Default office ID must be a string"
-        );
+    if (default_office_id !== undefined) {
+      if (typeof default_office_id !== "string") {
+        return errorResponse(res, 400, "Default office ID must be a string");
       }
 
-      payload.default_office_id =
-        default_office_id
-          .trim();
+      payload.default_office_id = default_office_id.trim();
     }
 
     /*
@@ -209,37 +136,16 @@ export async function update(
     |--------------------------------------------------------------------------
     */
 
-    if (
-      default_attendance_radius !==
-      undefined
-    ) {
-      if (
-        typeof default_attendance_radius !==
-        "string"
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "Default attendance radius must be a string"
-        );
+    if (default_attendance_radius !== undefined) {
+      if (typeof default_attendance_radius !== "string") {
+        return errorResponse(res, 400, "Default attendance radius must be a string");
       }
 
-      const rawRadius =
-        default_attendance_radius
-          .trim();
+      const rawRadius = default_attendance_radius.trim();
 
-      const radius =
-        Number(
-          rawRadius
-        );
+      const radius = Number(rawRadius);
 
-      if (
-        !Number.isInteger(
-          radius
-        ) ||
-        radius < 1 ||
-        radius > 10000
-      ) {
+      if (!Number.isInteger(radius) || radius < 1 || radius > 10000) {
         return errorResponse(
           res,
           400,
@@ -247,8 +153,7 @@ export async function update(
         );
       }
 
-      payload.default_attendance_radius =
-        String(radius);
+      payload.default_attendance_radius = String(radius);
     }
 
     /*
@@ -257,56 +162,26 @@ export async function update(
     |--------------------------------------------------------------------------
     */
 
-    if (
-      system_name !==
-      undefined
-    ) {
-      if (
-        typeof system_name !==
-        "string"
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "System name must be a string"
-        );
+    if (system_name !== undefined) {
+      if (typeof system_name !== "string") {
+        return errorResponse(res, 400, "System name must be a string");
       }
 
-      const value =
-        system_name.trim();
+      const value = system_name.trim();
 
       if (!value) {
-        return errorResponse(
-          res,
-          400,
-          "System name cannot be empty"
-        );
+        return errorResponse(res, 400, "System name cannot be empty");
       }
 
-      if (
-        value.length > 100
-      ) {
-        return errorResponse(
-          res,
-          400,
-          "System name must not exceed 100 characters"
-        );
+      if (value.length > 100) {
+        return errorResponse(res, 400, "System name must not exceed 100 characters");
       }
 
-      payload.system_name =
-        value;
+      payload.system_name = value;
     }
 
-    if (
-      Object.keys(
-        payload
-      ).length === 0
-    ) {
-      return errorResponse(
-        res,
-        400,
-        "No valid settings provided"
-      );
+    if (Object.keys(payload).length === 0) {
+      return errorResponse(res, 400, "No valid settings provided");
     }
 
     /*
@@ -315,53 +190,32 @@ export async function update(
     |--------------------------------------------------------------------------
     */
 
-    const previousSettings =
-      await getAllSettings();
+    const previousSettings = await getAllSettings();
 
     const mergedSettings = {
       ...previousSettings,
       ...payload,
     };
 
-    await validateSettingsReferences(
-      mergedSettings
+    await validateSettingsReferences(mergedSettings);
+
+    const settings = await updateSettings(payload);
+
+    const changedKeys = Object.keys(payload).filter(
+      (key) => previousSettings[key as keyof typeof previousSettings] !== payload[key]
     );
 
-    const settings =
-      await updateSettings(
-        payload
-      );
-
-    const changedKeys =
-      Object.keys(
-        payload
-      ).filter(
-        (key) =>
-          previousSettings[
-            key as keyof typeof previousSettings
-          ] !==
-          payload[key]
-      );
-
-    if (
-      changedKeys.length > 0
-    ) {
+    if (changedKeys.length > 0) {
       await writeAuditLog({
         ...(req.user?.userId && {
-          actorUserId:
-            BigInt(
-              req.user.userId
-            ),
+          actorUserId: BigInt(req.user.userId),
         }),
 
-        action:
-          "settings.updated",
+        action: "settings.updated",
 
-        entityType:
-          "settings",
+        entityType: "settings",
 
-        description:
-          "Updated system settings",
+        description: "Updated system settings",
 
         metadata: {
           changedKeys,
@@ -371,46 +225,21 @@ export async function update(
       });
     }
 
-    return successResponse(
-      res,
-      200,
-      "Settings updated successfully",
-      settings
-    );
+    return successResponse(res, 200, "Settings updated successfully", settings);
   } catch (error) {
-    if (
-      error instanceof Error
-    ) {
-      switch (
-        error.message
-      ) {
+    if (error instanceof Error) {
+      switch (error.message) {
         case "INVALID_DEFAULT_COMPANY_ID":
-          return errorResponse(
-            res,
-            400,
-            "Invalid default company ID"
-          );
+          return errorResponse(res, 400, "Invalid default company ID");
 
         case "DEFAULT_COMPANY_NOT_FOUND":
-          return errorResponse(
-            res,
-            400,
-            "Default company does not exist"
-          );
+          return errorResponse(res, 400, "Default company does not exist");
 
         case "INVALID_DEFAULT_OFFICE_ID":
-          return errorResponse(
-            res,
-            400,
-            "Invalid default office ID"
-          );
+          return errorResponse(res, 400, "Invalid default office ID");
 
         case "DEFAULT_OFFICE_NOT_FOUND":
-          return errorResponse(
-            res,
-            400,
-            "Default office does not exist"
-          );
+          return errorResponse(res, 400, "Default office does not exist");
 
         case "OFFICE_COMPANY_MISMATCH":
           return errorResponse(
@@ -421,15 +250,8 @@ export async function update(
       }
     }
 
-    console.error(
-      "Update settings error:",
-      error
-    );
+    console.error("Update settings error:", error);
 
-    return errorResponse(
-      res,
-      500,
-      "Internal server error"
-    );
+    return errorResponse(res, 500, "Internal server error");
   }
 }

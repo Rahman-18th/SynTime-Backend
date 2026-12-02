@@ -19,9 +19,7 @@ export async function getAllAnnouncements() {
   });
 }
 
-export async function getAnnouncementById(
-  id: bigint,
-) {
+export async function getAnnouncementById(id: bigint) {
   return prisma.announcement.findUnique({
     where: {
       id,
@@ -36,16 +34,13 @@ interface CreateAnnouncementInput {
   isPublished?: boolean;
 }
 
-export async function createAnnouncement(
-  data: CreateAnnouncementInput,
-) {
+export async function createAnnouncement(data: CreateAnnouncementInput) {
   return prisma.announcement.create({
     data: {
       title: data.title,
       message: data.message,
       priority: data.priority ?? "normal",
-      isPublished:
-          data.isPublished ?? false,
+      isPublished: data.isPublished ?? false,
     },
   });
 }
@@ -57,10 +52,7 @@ interface UpdateAnnouncementInput {
   isPublished?: boolean;
 }
 
-export async function updateAnnouncement(
-  id: bigint,
-  data: UpdateAnnouncementInput,
-) {
+export async function updateAnnouncement(id: bigint, data: UpdateAnnouncementInput) {
   return prisma.announcement.update({
     where: {
       id,
@@ -69,9 +61,7 @@ export async function updateAnnouncement(
   });
 }
 
-export async function deleteAnnouncement(
-  id: bigint,
-) {
+export async function deleteAnnouncement(id: bigint) {
   return prisma.announcement.delete({
     where: {
       id,

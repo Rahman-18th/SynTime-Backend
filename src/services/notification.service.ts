@@ -14,18 +14,14 @@ export async function createNotification(data: {
 }) {
   return prisma.notification.create({
     data: {
-      employeeId:
-        data.employeeId,
+      employeeId: data.employeeId,
 
-      title:
-        data.title,
+      title: data.title,
 
-      message:
-        data.message,
+      message: data.message,
 
       ...(data.type !== undefined && {
-        type:
-          data.type,
+        type: data.type,
       }),
     },
   });
@@ -65,9 +61,7 @@ export async function getAllNotifications() {
 |--------------------------------------------------------------------------
 */
 
-export async function getNotificationsByEmployee(
-  employeeId: bigint
-) {
+export async function getNotificationsByEmployee(employeeId: bigint) {
   return prisma.notification.findMany({
     where: {
       employeeId,
@@ -85,10 +79,7 @@ export async function getNotificationsByEmployee(
 |--------------------------------------------------------------------------
 */
 
-export async function markNotificationAsRead(
-  id: bigint,
-  employeeId: bigint
-) {
+export async function markNotificationAsRead(id: bigint, employeeId: bigint) {
   return prisma.notification.updateMany({
     where: {
       id,

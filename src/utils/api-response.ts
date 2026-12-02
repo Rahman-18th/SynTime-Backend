@@ -1,58 +1,40 @@
-import type {
-  Response,
-} from "express";
+import type { Response } from "express";
 
-function serializeValue(
-  value: unknown
-): unknown {
-  if (
-    typeof value === "bigint"
-  ) {
+export function serializeValue(value: unknown): unknown {
+  if (typeof value === "bigint") {
     return value.toString();
   }
 
-  if (
-    value instanceof Date
-  ) {
+  if (value instanceof Date) {
     return value.toISOString();
   }
 
-  if (
-    value &&
-    typeof value === "object"
-  ) {
-    const candidate =
-      value as {
-        toNumber?: () => number;
-        constructor?: {
-          name?: string;
-        };
+  if (value && typeof value === "object") {
+    const candidate = value as {
+      toFixed?: () => string;
+      toString?: () => string;
+      constructor?: {
+        name?: string;
       };
+    };
 
     if (
-      candidate.constructor?.name ===
-        "Decimal" &&
-      typeof candidate.toNumber ===
-        "function"
+      (candidate.constructor?.name === "Decimal" ||
+        typeof candidate.toFixed === "function") &&
+      typeof candidate.toString === "function"
     ) {
-      return candidate.toNumber();
+      return candidate.toString();
     }
 
     if (Array.isArray(value)) {
-      return value.map(
-        serializeValue
-      );
+      return value.map(serializeValue);
     }
 
     return Object.fromEntries(
-      Object.entries(value).map(
-        ([key, nestedValue]) => [
-          key,
-          serializeValue(
-            nestedValue
-          ),
-        ]
-      )
+      Object.entries(value).map(([key, nestedValue]) => [
+        key,
+        serializeValue(nestedValue),
+      ])
     );
   }
 
@@ -66,22 +48,16 @@ export function successResponse(
   data?: unknown,
   meta?: unknown
 ) {
-  return res
-    .status(statusCode)
-    .json({
-      success: true,
-      message,
-
-      ...(data !== undefined && {
-        data:
-          serializeValue(data),
-      }),
-
-      ...(meta !== undefined && {
-        meta:
-          serializeValue(meta),
-      }),
-    });
+  return res.status(statusCode).json({
+    success: true,
+    message,
+    ...(data !== undefined && {
+      data: serializeValue(data),
+    }),
+    ...(meta !== undefined && {
+      meta: serializeValue(meta),
+    }),
+  });
 }
 
 export function errorResponse(
@@ -90,15 +66,11 @@ export function errorResponse(
   message: string,
   errors?: unknown
 ) {
-  return res
-    .status(statusCode)
-    .json({
-      success: false,
-      message,
-
-      ...(errors !== undefined && {
-        errors:
-          serializeValue(errors),
-      }),
-    });
+  return res.status(statusCode).json({
+    success: false,
+    message,
+    ...(errors !== undefined && {
+      errors: serializeValue(errors),
+    }),
+  });
 }

@@ -1,108 +1,34 @@
 import prisma from "../config/prisma.js";
+import { formatShiftTime } from "../utils/attendance-time.js";
+import { getConfiguredTimezoneOffsetMinutes } from "./setting.service.js";
 
-/*
-|--------------------------------------------------------------------------
-| Date Helpers
-|--------------------------------------------------------------------------
-*/
-
-function getLocalToday() {
-  const offsetMinutes = Number(
-    process.env.TIMEZONE_OFFSET_MINUTES ?? 420
-  );
-
+function getLocalToday(offsetMinutes: number) {
   const now = new Date();
+  const local = new Date(now.getTime() + offsetMinutes * 60 * 1000);
 
-  const local = new Date(
-    now.getTime() +
-      offsetMinutes * 60 * 1000
-  );
-
-  const year =
-    local.getUTCFullYear();
-
-  const month =
-    local.getUTCMonth();
-
-  const day =
-    local.getUTCDate();
+  const year = local.getUTCFullYear();
+  const month = local.getUTCMonth();
+  const day = local.getUTCDate();
 
   return {
     now,
-
-    today: new Date(
-      Date.UTC(
-        year,
-        month,
-        day
-      )
-    ),
-
-    tomorrow: new Date(
-      Date.UTC(
-        year,
-        month,
-        day + 1
-      )
-    ),
-
-    monthStart: new Date(
-      Date.UTC(
-        year,
-        month,
-        1
-      )
-    ),
-
-    nextMonthStart: new Date(
-      Date.UTC(
-        year,
-        month + 1,
-        1
-      )
-    ),
-
-    currentMonth:
-      month + 1,
-
-    currentYear:
-      year,
+    today: new Date(Date.UTC(year, month, day)),
+    tomorrow: new Date(Date.UTC(year, month, day + 1)),
+    monthStart: new Date(Date.UTC(year, month, 1)),
+    nextMonthStart: new Date(Date.UTC(year, month + 1, 1)),
+    currentMonth: month + 1,
+    currentYear: year,
   };
 }
 
-/*
-|--------------------------------------------------------------------------
-| Time Formatter
-|--------------------------------------------------------------------------
-*/
-
-function formatTime(
-  date: Date | null | undefined
-) {
+function formatTime(date: Date | null | undefined, offsetMinutes: number) {
   if (!date) {
     return null;
   }
 
-  const offsetMinutes = Number(
-    process.env.TIMEZONE_OFFSET_MINUTES ?? 420
-  );
-
-  const local = new Date(
-    date.getTime() +
-      offsetMinutes * 60 * 1000
-  );
-
-  const hours =
-    local
-      .getUTCHours()
-      .toString()
-      .padStart(2, "0");
-
-  const minutes =
-    local
-      .getUTCMinutes()
-      .toString()
-      .padStart(2, "0");
+  const local = new Date(date.getTime() + offsetMinutes * 60 * 1000);
+  const hours = local.getUTCHours().toString().padStart(2, "0");
+  const minutes = local.getUTCMinutes().toString().padStart(2, "0");
 
   return `${hours}:${minutes}`;
 }
@@ -122,20 +48,11 @@ function calculateTotalMinutes(
     return 0;
   }
 
-  const end =
-    checkOutAt ?? now;
+  const end = checkOutAt ?? now;
 
-  const difference =
-    end.getTime() -
-    checkInAt.getTime();
+  const difference = end.getTime() - checkInAt.getTime();
 
-  return Math.max(
-    0,
-    Math.floor(
-      difference /
-        (1000 * 60)
-    )
-  );
+  return Math.max(0, Math.floor(difference / (1000 * 60)));
 }
 
 /*
@@ -144,196 +61,134 @@ function calculateTotalMinutes(
 |--------------------------------------------------------------------------
 */
 
-export async function getEmployeeDashboard(
-  employeeId: bigint
-) {
-  const {
-    today,
-    monthStart,
-    nextMonthStart,
-    now,
-  } = getLocalToday();
+export async function getEmployeeDashboard(employeeId: bigint) {
+  const offsetMinutes = await getConfiguredTimezoneOffsetMinutes();
+  const { today, monthStart, nextMonthStart, now } = getLocalToday(offsetMinutes);
 
-  const [
-    employee,
-    todaySchedule,
-    monthlyAttendances,
-    notificationCount,
-  ] = await Promise.all([
-    prisma.employee.findUnique({
-      where: {
-        id: employeeId,
-      },
-
-      include: {
-        office: true,
-      },
-    }),
-
-    prisma.schedule.findUnique({
-      where: {
-        employeeId_workDate: {
-          employeeId,
-          workDate: today,
+  const [employee, todaySchedule, monthlyAttendances, notificationCount] =
+    await Promise.all([
+      prisma.employee.findUnique({
+        where: {
+          id: employeeId,
         },
-      },
 
-      include: {
-        shift: true,
-        office: true,
-        attendance: true,
-      },
-    }),
+        include: {
+          office: true,
+        },
+      }),
 
-    prisma.attendance.findMany({
-      where: {
-        schedule: {
-          employeeId,
-
-          workDate: {
-            gte: monthStart,
-            lt: nextMonthStart,
+      prisma.schedule.findUnique({
+        where: {
+          employeeId_workDate: {
+            employeeId,
+            workDate: today,
           },
         },
-      },
 
-      select: {
-        status: true,
-      },
-    }),
+        include: {
+          shift: true,
+          office: true,
+          attendance: true,
+        },
+      }),
 
-    prisma.notification.count({
-      where: {
-        employeeId,
-        isRead: false,
-      },
-    }),
-  ]);
+      prisma.attendance.findMany({
+        where: {
+          schedule: {
+            employeeId,
+
+            workDate: {
+              gte: monthStart,
+              lt: nextMonthStart,
+            },
+          },
+        },
+
+        select: {
+          status: true,
+        },
+      }),
+
+      prisma.notification.count({
+        where: {
+          employeeId,
+          isRead: false,
+        },
+      }),
+    ]);
 
   if (!employee) {
     return null;
   }
 
-  const attendance =
-    todaySchedule?.attendance ??
-    null;
+  const attendance = todaySchedule?.attendance ?? null;
 
-  const presentCount =
-    monthlyAttendances.filter(
-      (item) =>
-        item.status === "present"
-    ).length;
+  const presentCount = monthlyAttendances.filter(
+    (item) => item.status === "present"
+  ).length;
 
-  const lateCount =
-    monthlyAttendances.filter(
-      (item) =>
-        item.status === "late"
-    ).length;
+  const lateCount = monthlyAttendances.filter((item) => item.status === "late").length;
 
-  const leaveCount =
-    monthlyAttendances.filter(
-      (item) =>
-        item.status === "leave"
-    ).length;
+  const leaveCount = monthlyAttendances.filter(
+    (item) => item.status === "leave"
+  ).length;
 
-  const absentCount =
-    monthlyAttendances.filter(
-      (item) =>
-        item.status === "absent"
-    ).length;
+  const absentCount = monthlyAttendances.filter(
+    (item) => item.status === "absent"
+  ).length;
 
   return {
     employee: {
-      name: [
-        employee.firstName,
-        employee.lastName,
-      ]
-        .filter(Boolean)
-        .join(" "),
+      name: [employee.firstName, employee.lastName].filter(Boolean).join(" "),
 
-      role:
-        employee.position ?? "",
+      role: employee.position ?? "",
 
-      workLocation:
-        employee.office.address ??
-        employee.office.name,
+      workLocation: employee.office.address ?? employee.office.name,
     },
 
     today: {
-      date:
-        today
-          .toISOString()
-          .split("T")[0],
+      date: today.toISOString().split("T")[0],
 
-      attendanceStatus:
-        attendance?.status ??
-        "not_checked_in",
+      attendanceStatus: attendance?.status ?? "not_checked_in",
 
-      checkInTime:
-        formatTime(
-          attendance?.checkInAt
-        ),
+      checkInTime: formatTime(attendance?.checkInAt, offsetMinutes),
 
-      checkOutTime:
-        formatTime(
-          attendance?.checkOutAt
-        ),
+      checkOutTime: formatTime(attendance?.checkOutAt, offsetMinutes),
 
-      totalMinutes:
-        calculateTotalMinutes(
-          attendance?.checkInAt ??
-            null,
+      totalMinutes: calculateTotalMinutes(
+        attendance?.checkInAt ?? null,
 
-          attendance?.checkOutAt ??
-            null,
+        attendance?.checkOutAt ?? null,
 
-          now
-        ),
+        now
+      ),
     },
 
     schedule: todaySchedule
       ? {
-          shiftName:
-            todaySchedule.shift.name,
+          shiftName: todaySchedule.shift.name,
 
-          startTime:
-            formatTime(
-              todaySchedule
-                .shift
-                .startTime
-            ),
+          startTime: formatShiftTime(todaySchedule.shift.startTime),
 
-          endTime:
-            formatTime(
-              todaySchedule
-                .shift
-                .endTime
-            ),
+          endTime: formatShiftTime(todaySchedule.shift.endTime),
 
-          location:
-            todaySchedule
-              .office.name,
+          location: todaySchedule.office.name,
         }
       : null,
 
     summary: {
-      present:
-        presentCount,
+      present: presentCount,
 
-      late:
-        lateCount,
+      late: lateCount,
 
-      leave:
-        leaveCount,
+      leave: leaveCount,
 
-      absent:
-        absentCount,
+      absent: absentCount,
     },
 
     notificationCount,
 
-    remainingLeave:
-      null,
+    remainingLeave: null,
   };
 }
 
@@ -343,12 +198,13 @@ export async function getEmployeeDashboard(
 |--------------------------------------------------------------------------
 */
 
-export async function getAdminDashboard() {
-  const {
-    today,
-    currentMonth,
-    currentYear,
-  } = getLocalToday();
+export async function getAdminDashboard(companyId?: bigint) {
+  const offsetMinutes = await getConfiguredTimezoneOffsetMinutes();
+  const { today, currentMonth, currentYear } = getLocalToday(offsetMinutes);
+
+  const employeeScope = companyId !== undefined ? { companyId } : {};
+
+  const trendStart = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000);
 
   const [
     totalEmployees,
@@ -359,77 +215,47 @@ export async function getAdminDashboard() {
     publishedAnnouncements,
     recentAttendances,
     recentRequests,
+    trendAttendances,
   ] = await Promise.all([
-    /*
-    |--------------------------------------------------------------------------
-    | Employees
-    |--------------------------------------------------------------------------
-    */
-
-    prisma.employee.count(),
+    prisma.employee.count({ where: employeeScope }),
 
     prisma.employee.count({
       where: {
+        ...employeeScope,
         status: "active",
       },
     }),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Today's Attendance
-    |--------------------------------------------------------------------------
-    */
 
     prisma.attendance.findMany({
       where: {
         schedule: {
           workDate: today,
+          ...(companyId !== undefined && { employee: { companyId } }),
         },
       },
-
       select: {
         status: true,
       },
     }),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Pending Requests
-    |--------------------------------------------------------------------------
-    */
-
     prisma.request.count({
       where: {
         status: "pending",
+        ...(companyId !== undefined && { employee: { companyId } }),
       },
     }),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Current Month Payroll
-    |--------------------------------------------------------------------------
-    */
-
     prisma.payslip.findMany({
       where: {
-        periodMonth:
-          currentMonth,
-
-        periodYear:
-          currentYear,
+        periodMonth: currentMonth,
+        periodYear: currentYear,
+        ...(companyId !== undefined && { employee: { companyId } }),
       },
-
       select: {
         status: true,
         takeHomePay: true,
       },
     }),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Published Announcements
-    |--------------------------------------------------------------------------
-    */
 
     prisma.announcement.count({
       where: {
@@ -437,15 +263,11 @@ export async function getAdminDashboard() {
       },
     }),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Recent Attendance
-    |--------------------------------------------------------------------------
-    */
-
     prisma.attendance.findMany({
       take: 5,
-
+      ...(companyId !== undefined && {
+        where: { schedule: { employee: { companyId } } },
+      }),
       orderBy: {
         createdAt: "desc",
       },
@@ -481,7 +303,9 @@ export async function getAdminDashboard() {
 
     prisma.request.findMany({
       take: 5,
-
+      ...(companyId !== undefined && {
+        where: { employee: { companyId } },
+      }),
       orderBy: {
         submittedAt: "desc",
       },
@@ -497,207 +321,164 @@ export async function getAdminDashboard() {
         },
       },
     }),
+
+    prisma.attendance.findMany({
+      where: {
+        schedule: {
+          workDate: {
+            gte: trendStart,
+            lte: today,
+          },
+          ...(companyId !== undefined && { employee: { companyId } }),
+        },
+      },
+      select: {
+        status: true,
+        schedule: {
+          select: {
+            workDate: true,
+          },
+        },
+      },
+    }),
   ]);
 
-  const presentToday =
-    todayAttendances.filter(
-      (item) =>
-        item.status === "present"
-    ).length;
+  const presentToday = todayAttendances.filter(
+    (item) => item.status === "present"
+  ).length;
 
-  const lateToday =
-    todayAttendances.filter(
-      (item) =>
-        item.status === "late"
-    ).length;
+  const lateToday = todayAttendances.filter((item) => item.status === "late").length;
 
-  const totalPayroll =
-    currentMonthPayslips.reduce(
-      (total, payslip) =>
-        total +
-        Number(
-          payslip.takeHomePay
-        ),
-      0
-    );
+  const totalPayroll = currentMonthPayslips.reduce(
+    (total, payslip) => total + Number(payslip.takeHomePay),
+    0
+  );
 
-  const publishedPayslips =
-    currentMonthPayslips.filter(
-      (payslip) =>
-        payslip.status ===
-        "published"
-    ).length;
+  const publishedPayslips = currentMonthPayslips.filter(
+    (payslip) => payslip.status === "published"
+  ).length;
 
-  const draftPayslips =
-    currentMonthPayslips.filter(
-      (payslip) =>
-        payslip.status ===
-        "draft"
-    ).length;
+  const draftPayslips = currentMonthPayslips.filter(
+    (payslip) => payslip.status === "draft"
+  ).length;
+
+  const trendMap = new Map<
+    string,
+    { date: string; present: number; late: number; leave: number }
+  >();
+
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+    const key = d.toISOString().split("T")[0]!;
+    trendMap.set(key, { date: key, present: 0, late: 0, leave: 0 });
+  }
+
+  for (const item of trendAttendances) {
+    const key = item.schedule.workDate.toISOString().split("T")[0]!;
+    const bucket = trendMap.get(key);
+    if (!bucket) continue;
+
+    if (item.status === "present") {
+      bucket.present += 1;
+    } else if (item.status === "late") {
+      bucket.late += 1;
+    } else if (item.status === "leave" || item.status === "permission") {
+      bucket.leave += 1;
+    }
+  }
+
+  const attendanceTrends = Array.from(trendMap.values());
 
   return {
     period: {
-      date:
-        today
-          .toISOString()
-          .split("T")[0],
+      date: today.toISOString().split("T")[0],
 
-      month:
-        currentMonth,
+      month: currentMonth,
 
-      year:
-        currentYear,
+      year: currentYear,
     },
 
     employees: {
-      total:
-        totalEmployees,
+      total: totalEmployees,
 
-      active:
-        activeEmployees,
+      active: activeEmployees,
 
-      inactive:
-        totalEmployees -
-        activeEmployees,
+      inactive: totalEmployees - activeEmployees,
     },
 
     attendance: {
       presentToday,
       lateToday,
 
-      totalCheckedInToday:
-        todayAttendances.length,
+      totalCheckedInToday: todayAttendances.length,
     },
 
     requests: {
-      pending:
-        pendingRequests,
+      pending: pendingRequests,
     },
 
     payroll: {
-      totalPayslips:
-        currentMonthPayslips.length,
+      totalPayslips: currentMonthPayslips.length,
 
-      published:
-        publishedPayslips,
+      published: publishedPayslips,
 
-      draft:
-        draftPayslips,
+      draft: draftPayslips,
 
-      totalTakeHomePay:
-        totalPayroll,
+      totalTakeHomePay: totalPayroll,
     },
 
     announcements: {
-      published:
-        publishedAnnouncements,
+      published: publishedAnnouncements,
     },
 
-    recentAttendance:
-      recentAttendances.map(
-        (attendance) => ({
-          id:
-            attendance.id.toString(),
+    attendanceTrends,
 
-          employee: {
-            id:
-              attendance
-                .schedule
-                .employee
-                .id
-                .toString(),
+    recentAttendance: recentAttendances.map((attendance) => ({
+      id: attendance.id.toString(),
 
-            employeeNumber:
-              attendance
-                .schedule
-                .employee
-                .employeeNumber,
+      employee: {
+        id: attendance.schedule.employee.id.toString(),
 
-            name: [
-              attendance
-                .schedule
-                .employee
-                .firstName,
+        employeeNumber: attendance.schedule.employee.employeeNumber,
 
-              attendance
-                .schedule
-                .employee
-                .lastName,
-            ]
-              .filter(Boolean)
-              .join(" "),
-          },
+        name: [
+          attendance.schedule.employee.firstName,
 
-          office:
-            attendance
-              .schedule
-              .office
-              .name,
+          attendance.schedule.employee.lastName,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      },
 
-          status:
-            attendance.status,
+      office: attendance.schedule.office.name,
 
-          workDate:
-            attendance
-              .schedule
-              .workDate
-              .toISOString()
-              .split("T")[0],
+      status: attendance.status,
 
-          checkInTime:
-            formatTime(
-              attendance.checkInAt
-            ),
+      workDate: attendance.schedule.workDate.toISOString().split("T")[0],
 
-          checkOutTime:
-            formatTime(
-              attendance.checkOutAt
-            ),
-        })
-      ),
+      checkInTime: formatTime(attendance.checkInAt, offsetMinutes),
 
-    recentRequests:
-      recentRequests.map(
-        (request) => ({
-          id:
-            request.id.toString(),
+      checkOutTime: formatTime(attendance.checkOutAt, offsetMinutes),
+    })),
 
-          employee: {
-            id:
-              request
-                .employee
-                .id
-                .toString(),
+    recentRequests: recentRequests.map((request) => ({
+      id: request.id.toString(),
 
-            employeeNumber:
-              request
-                .employee
-                .employeeNumber,
+      employee: {
+        id: request.employee.id.toString(),
 
-            name: [
-              request
-                .employee
-                .firstName,
+        employeeNumber: request.employee.employeeNumber,
 
-              request
-                .employee
-                .lastName,
-            ]
-              .filter(Boolean)
-              .join(" "),
-          },
+        name: [request.employee.firstName, request.employee.lastName]
+          .filter(Boolean)
+          .join(" "),
+      },
 
-          type:
-            request.type,
+      type: request.type,
 
-          status:
-            request.status,
+      status: request.status,
 
-          submittedAt:
-            request
-              .submittedAt
-              .toISOString(),
-        })
-      ),
+      submittedAt: request.submittedAt.toISOString(),
+    })),
   };
 }

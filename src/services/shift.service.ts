@@ -1,7 +1,10 @@
 import prisma from "../config/prisma.js";
 
-export async function getAllShifts() {
+export async function getAllShifts(companyId?: bigint) {
   return prisma.shift.findMany({
+    ...(companyId !== undefined && {
+      where: { companyId },
+    }),
     include: {
       company: true,
     },

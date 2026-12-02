@@ -29,9 +29,7 @@ export async function getAllRoles() {
   });
 }
 
-export async function getRoleById(
-  id: bigint
-) {
+export async function getRoleById(id: bigint) {
   return prisma.role.findUnique({
     where: {
       id,
@@ -129,10 +127,7 @@ export async function getAllUsersWithRoles() {
 |--------------------------------------------------------------------------
 */
 
-export async function assignPermissionToRole(
-  roleId: bigint,
-  permissionId: bigint
-) {
+export async function assignPermissionToRole(roleId: bigint, permissionId: bigint) {
   return prisma.rolePermission.upsert({
     where: {
       roleId_permissionId: {
@@ -155,10 +150,7 @@ export async function assignPermissionToRole(
   });
 }
 
-export async function removePermissionFromRole(
-  roleId: bigint,
-  permissionId: bigint
-) {
+export async function removePermissionFromRole(roleId: bigint, permissionId: bigint) {
   return prisma.rolePermission.deleteMany({
     where: {
       roleId,
@@ -173,10 +165,7 @@ export async function removePermissionFromRole(
 |--------------------------------------------------------------------------
 */
 
-export async function assignRoleToUser(
-  userId: bigint,
-  roleId: bigint
-) {
+export async function assignRoleToUser(userId: bigint, roleId: bigint) {
   return prisma.userRole.upsert({
     where: {
       userId_roleId: {
@@ -207,10 +196,7 @@ export async function assignRoleToUser(
   });
 }
 
-export async function removeRoleFromUser(
-  userId: bigint,
-  roleId: bigint
-) {
+export async function removeRoleFromUser(userId: bigint, roleId: bigint) {
   return prisma.userRole.deleteMany({
     where: {
       userId,
@@ -225,9 +211,7 @@ export async function removeRoleFromUser(
 |--------------------------------------------------------------------------
 */
 
-export async function roleExists(
-  id: bigint
-) {
+export async function roleExists(id: bigint) {
   return prisma.role.findUnique({
     where: {
       id,
@@ -239,9 +223,7 @@ export async function roleExists(
   });
 }
 
-export async function permissionExists(
-  id: bigint
-) {
+export async function permissionExists(id: bigint) {
   return prisma.permission.findUnique({
     where: {
       id,
@@ -253,9 +235,7 @@ export async function permissionExists(
   });
 }
 
-export async function userExists(
-  id: bigint
-) {
+export async function userExists(id: bigint) {
   return prisma.user.findUnique({
     where: {
       id,
@@ -267,9 +247,7 @@ export async function userExists(
   });
 }
 
-export async function getRoleByName(
-  name: string
-) {
+export async function getRoleByName(name: string) {
   return prisma.role.findUnique({
     where: {
       name,
@@ -282,9 +260,7 @@ export async function getRoleByName(
   });
 }
 
-export async function getPermissionByName(
-  name: string
-) {
+export async function getPermissionByName(name: string) {
   return prisma.permission.findUnique({
     where: {
       name,
@@ -297,9 +273,7 @@ export async function getPermissionByName(
   });
 }
 
-export async function countActiveUsersWithRole(
-  roleId: bigint
-) {
+export async function countActiveUsersWithRole(roleId: bigint) {
   return prisma.user.count({
     where: {
       isActive: true,
@@ -313,10 +287,7 @@ export async function countActiveUsersWithRole(
   });
 }
 
-export async function userHasRole(
-  userId: bigint,
-  roleId: bigint
-) {
+export async function userHasRole(userId: bigint, roleId: bigint) {
   return prisma.userRole.findUnique({
     where: {
       userId_roleId: {
@@ -332,9 +303,7 @@ export async function userHasRole(
   });
 }
 
-export async function getUserForAudit(
-  id: bigint
-) {
+export async function getUserForAudit(id: bigint) {
   return prisma.user.findUnique({
     where: { id },
     select: {

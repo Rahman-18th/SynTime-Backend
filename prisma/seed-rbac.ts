@@ -136,14 +136,10 @@ async function main() {
   });
 
   if (!adminRole) {
-    throw new Error(
-      'Admin role not found. Create role "admin" first.',
-    );
+    throw new Error('Admin role not found. Create role "admin" first.');
   }
 
-  console.log(
-    `Admin role found: ${adminRole.name} (${adminRole.id})`,
-  );
+  console.log(`Admin role found: ${adminRole.name} (${adminRole.id})`);
 
   for (const permissionData of permissions) {
     const permission = await prisma.permission.upsert({
@@ -174,29 +170,21 @@ async function main() {
       },
     });
 
-    console.log(
-      `✓ ${permission.name} assigned to admin`,
-    );
+    console.log(`✓ ${permission.name} assigned to admin`);
   }
 
-  const totalPermissions =
-    await prisma.permission.count();
+  const totalPermissions = await prisma.permission.count();
 
-  const adminPermissionCount =
-    await prisma.rolePermission.count({
-      where: {
-        roleId: adminRole.id,
-      },
-    });
+  const adminPermissionCount = await prisma.rolePermission.count({
+    where: {
+      roleId: adminRole.id,
+    },
+  });
 
   console.log("");
   console.log("RBAC seed completed.");
-  console.log(
-    `Total permissions: ${totalPermissions}`,
-  );
-  console.log(
-    `Admin permissions: ${adminPermissionCount}`,
-  );
+  console.log(`Total permissions: ${totalPermissions}`);
+  console.log(`Admin permissions: ${adminPermissionCount}`);
 }
 
 main()

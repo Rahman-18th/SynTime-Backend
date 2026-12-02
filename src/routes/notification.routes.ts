@@ -1,6 +1,4 @@
-import {
-  Router,
-} from "express";
+import { Router } from "express";
 
 import {
   index,
@@ -9,24 +7,15 @@ import {
   store,
 } from "../controllers/notification.controller.js";
 
-import {
-  authenticateToken,
-} from "../middleware/auth.middleware.js";
+import { authenticateToken } from "../middleware/auth.middleware.js";
 
-import {
-  authorizeRoles,
-} from "../middleware/role.middleware.js";
+import { authorizeRoles } from "../middleware/role.middleware.js";
 
-import {
-  authorizePermission,
-} from "../middleware/permission.middleware.js";
+import { authorizePermission } from "../middleware/permission.middleware.js";
 
-const router =
-  Router();
+const router = Router();
 
-router.use(
-  authenticateToken
-);
+router.use(authenticateToken);
 
 /*
 |--------------------------------------------------------------------------
@@ -34,21 +23,9 @@ router.use(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-  "/my",
-  authorizeRoles(
-    "employee"
-  ),
-  myNotifications
-);
+router.get("/my", authorizeRoles("employee"), myNotifications);
 
-router.patch(
-  "/:id/read",
-  authorizeRoles(
-    "employee"
-  ),
-  markAsRead
-);
+router.patch("/:id/read", authorizeRoles("employee"), markAsRead);
 
 /*
 |--------------------------------------------------------------------------
@@ -56,16 +33,8 @@ router.patch(
 |--------------------------------------------------------------------------
 */
 
-router.get(
-  "/",
-  authorizePermission("notifications.view"),
-  index
-);
+router.get("/", authorizePermission("notifications.view"), index);
 
-router.post(
-  "/",
-  authorizePermission("notifications.create"),
-  store
-);
+router.post("/", authorizePermission("notifications.create"), store);
 
 export default router;

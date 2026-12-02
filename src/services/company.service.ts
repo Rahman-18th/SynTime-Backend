@@ -8,9 +8,7 @@ export async function getAllCompanies() {
   });
 }
 
-export async function getCompanyById(
-  id: bigint
-) {
+export async function getCompanyById(id: bigint) {
   return prisma.company.findUnique({
     where: {
       id,
