@@ -16,6 +16,7 @@ export async function getEmployeeProfile(employeeId: bigint) {
 
 export async function updateEmployeeProfile(
   employeeId: bigint,
+  userId: bigint,
   data: {
     firstName: string;
     lastName?: string | null;
@@ -23,10 +24,13 @@ export async function updateEmployeeProfile(
     phone?: string | null;
   }
 ) {
+  const normalizedEmail = data.email.trim().toLowerCase();
+  const normalizedFirstName = data.firstName.trim();
+
   return prisma.$transaction(async (tx) => {
     const updateData: Parameters<typeof tx.employee.update>[0]["data"] = {
-      firstName: data.firstName,
-      email: data.email,
+      firstName: normalizedFirstName,
+      email: normalizedEmail,
     };
 
     if (data.lastName !== undefined) {
@@ -46,10 +50,11 @@ export async function updateEmployeeProfile(
 
     await tx.user.updateMany({
       where: {
+        id: userId,
         employeeId,
       },
       data: {
-        email: data.email,
+        email: normalizedEmail,
       },
     });
 

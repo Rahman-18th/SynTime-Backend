@@ -1,4 +1,5 @@
 import type { Response } from "express";
+import { z } from "zod";
 
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 
@@ -8,6 +9,31 @@ import {
 } from "../services/profile.service.js";
 
 import { errorResponse, successResponse } from "../utils/api-response.js";
+import { isPrismaKnownError } from "../utils/prisma-error.js";
+
+const updateProfileSchema = z
+  .object({
+    name: z
+      .string({ error: "Name is required" })
+      .trim()
+      .min(1, "Name is required")
+      .max(150, "Name must not exceed 150 characters"),
+    email: z
+      .string({ error: "Email is required" })
+      .trim()
+      .min(1, "Email is required")
+      .max(254, "Invalid email")
+      .email("Invalid email format")
+      .transform((val) => val.toLowerCase()),
+    phone: z
+      .string()
+      .trim()
+      .max(40, "Phone must not exceed 40 characters")
+      .optional()
+      .nullable()
+      .transform((val) => (val && val.length > 0 ? val : null)),
+  })
+  .strict();
 
 export async function myProfile(req: AuthRequest, res: Response) {
   try {
@@ -53,21 +79,36 @@ export async function myProfile(req: AuthRequest, res: Response) {
 
 export async function updateMyProfile(req: AuthRequest, res: Response) {
   try {
+    const userId = req.user?.userId;
     const employeeId = req.user?.employeeId;
 
-    if (!employeeId) {
+    if (!userId || !employeeId) {
       return errorResponse(res, 403, "This user is not linked to an employee");
     }
 
-    const { name, email, phone } = req.body;
+    const parsed = updateProfileSchema.safeParse(req.body);
 
-    if (typeof name !== "string" || name.trim().length === 0) {
-      return errorResponse(res, 400, "Name is required");
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const fieldPath = firstIssue?.path.length
+        ? `${firstIssue.path.join(".")}: `
+        : "";
+      const message = firstIssue
+        ? `${fieldPath}${firstIssue.message}`
+        : "Invalid request payload";
+
+      return errorResponse(
+        res,
+        400,
+        message,
+        parsed.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        }))
+      );
     }
 
-    if (typeof email !== "string" || email.trim().length === 0) {
-      return errorResponse(res, 400, "Email is required");
-    }
+    const { name, email, phone } = parsed.data;
 
     const nameParts = name.trim().split(/\s+/);
 
@@ -75,11 +116,11 @@ export async function updateMyProfile(req: AuthRequest, res: Response) {
 
     const lastName = nameParts.length > 0 ? nameParts.join(" ") : null;
 
-    const updated = await updateEmployeeProfile(BigInt(employeeId), {
+    const updated = await updateEmployeeProfile(BigInt(employeeId), BigInt(userId), {
       firstName,
       lastName,
-      email: email.trim(),
-      phone: typeof phone === "string" && phone.trim().length > 0 ? phone.trim() : null,
+      email,
+      phone,
     });
 
     if (!updated) {
@@ -106,6 +147,16 @@ export async function updateMyProfile(req: AuthRequest, res: Response) {
       location: updated.office.address ?? updated.office.name,
     });
   } catch (error) {
+    if (isPrismaKnownError(error)) {
+      if (error.code === "P2002") {
+        return errorResponse(res, 409, "Email is already in use");
+      }
+
+      if (error.code === "P2025") {
+        return errorResponse(res, 404, "Employee profile not found");
+      }
+    }
+
     console.error("Update profile error:", error);
 
     return errorResponse(res, 500, "Internal server error");
