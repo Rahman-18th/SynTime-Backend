@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 
@@ -121,13 +121,17 @@ export async function index(req: AuthRequest, res: Response) {
 |--------------------------------------------------------------------------
 */
 
-export async function show(req: Request, res: Response) {
+export async function show(req: AuthRequest, res: Response) {
   try {
     const id = parseId(req.params.id);
+    const companyId = resolveScopedCompanyId(req);
 
     const payslip = await getPayslipById(id);
 
-    if (!payslip) {
+    if (
+      !payslip ||
+      (companyId !== undefined && payslip.employee.companyId !== companyId)
+    ) {
       return errorResponse(res, 404, "Payslip not found");
     }
 
@@ -376,9 +380,13 @@ export async function update(req: AuthRequest, res: Response) {
       );
     }
 
+    const companyId = resolveScopedCompanyId(req);
     const existingPayslip = await getPayslipById(id);
 
-    if (!existingPayslip) {
+    if (
+      !existingPayslip ||
+      (companyId !== undefined && existingPayslip.employee.companyId !== companyId)
+    ) {
       return errorResponse(res, 404, "Payslip not found");
     }
 

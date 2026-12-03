@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 import { calculateDistanceMeters } from "../utils/distance.js";
 import {
@@ -13,7 +13,6 @@ import {
   clockOutAttendance,
   getAllAttendances,
   getAttendanceById,
-  getAttendanceBySchedule,
   getMyAttendances,
   getScheduleForAttendance,
   getTodayScheduleByEmployee,
@@ -105,13 +104,17 @@ export async function index(req: AuthRequest, res: Response) {
   }
 }
 
-export async function show(req: Request, res: Response) {
+export async function show(req: AuthRequest, res: Response) {
   try {
     const id = parseId(req.params.id);
+    const companyId = resolveScopedCompanyId(req);
 
     const attendance = await getAttendanceById(id);
 
-    if (!attendance) {
+    if (
+      !attendance ||
+      (companyId !== undefined && attendance.schedule.employee.companyId !== companyId)
+    ) {
       return errorResponse(res, 404, "Attendance not found");
     }
 
@@ -132,13 +135,18 @@ export async function show(req: Request, res: Response) {
   }
 }
 
-export async function showBySchedule(req: Request, res: Response) {
+export async function showBySchedule(req: AuthRequest, res: Response) {
   try {
     const scheduleId = parseId(req.params.scheduleId);
+    const companyId = resolveScopedCompanyId(req);
 
-    const attendance = await getAttendanceBySchedule(scheduleId);
+    const schedule = await getScheduleForAttendance(scheduleId);
 
-    if (!attendance) {
+    if (
+      !schedule ||
+      !schedule.attendance ||
+      (companyId !== undefined && schedule.employee.companyId !== companyId)
+    ) {
       return errorResponse(res, 404, "Attendance not found for this schedule");
     }
 
@@ -146,7 +154,7 @@ export async function showBySchedule(req: Request, res: Response) {
       res,
       200,
       "Attendance retrieved successfully",
-      serializeBigInt(attendance)
+      serializeBigInt(schedule.attendance)
     );
   } catch (error) {
     if (error instanceof Error && error.message === "INVALID_ID") {

@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 
 import type { AuthRequest } from "../middleware/auth.middleware.js";
 
@@ -151,13 +151,17 @@ export async function index(req: AuthRequest, res: Response) {
 |--------------------------------------------------------------------------
 */
 
-export async function show(req: Request, res: Response) {
+export async function show(req: AuthRequest, res: Response) {
   try {
     const id = parseEmployeeId(req.params.id);
+    const companyId = resolveScopedCompanyId(req);
 
     const employee = await getEmployeeById(id);
 
-    if (!employee) {
+    if (
+      !employee ||
+      (companyId !== undefined && employee.companyId !== companyId)
+    ) {
       return errorResponse(res, 404, "Employee not found");
     }
 
@@ -306,6 +310,7 @@ export async function store(req: AuthRequest, res: Response) {
 export async function update(req: AuthRequest, res: Response) {
   try {
     const id = parseEmployeeId(req.params.id);
+    const companyId = resolveScopedCompanyId(req);
 
     if (!req.body || Object.keys(req.body).length === 0) {
       return res.status(400).json({
@@ -368,6 +373,14 @@ export async function update(req: AuthRequest, res: Response) {
       return errorResponse(res, 400, "No fields provided for update");
     }
 
+    if (companyId !== undefined) {
+      const existingEmployee = await getEmployeeById(id);
+
+      if (!existingEmployee || existingEmployee.companyId !== companyId) {
+        return errorResponse(res, 404, "Employee not found");
+      }
+    }
+
     const employee = await updateEmployee(id, employeeData);
 
     await writeAuditLog({
@@ -424,6 +437,7 @@ export async function update(req: AuthRequest, res: Response) {
 export async function updateStatus(req: AuthRequest, res: Response) {
   try {
     const id = parseEmployeeId(req.params.id);
+    const companyId = resolveScopedCompanyId(req);
 
     if (!req.body || Object.keys(req.body).length === 0) {
       return res.status(400).json({
@@ -446,6 +460,14 @@ export async function updateStatus(req: AuthRequest, res: Response) {
         400,
         "Invalid employee status. Use active or inactive."
       );
+    }
+
+    if (companyId !== undefined) {
+      const existingEmployee = await getEmployeeById(id);
+
+      if (!existingEmployee || existingEmployee.companyId !== companyId) {
+        return errorResponse(res, 404, "Employee not found");
+      }
     }
 
     const employee = await updateEmployeeStatus(id, status);
