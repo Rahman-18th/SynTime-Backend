@@ -71,3 +71,41 @@ export async function updateEmployeeProfile(
     });
   });
 }
+
+export async function updateEmployeeAvatar(
+  employeeId: bigint,
+  avatarPath: string | null
+) {
+  const existing = await prisma.employee.findUnique({
+    where: {
+      id: employeeId,
+    },
+    select: {
+      avatarPath: true,
+    },
+  });
+
+  if (!existing) {
+    return null;
+  }
+
+  const updated = await prisma.employee.update({
+    where: {
+      id: employeeId,
+    },
+    data: {
+      avatarPath,
+    },
+    include: {
+      company: true,
+      department: true,
+      office: true,
+      user: true,
+    },
+  });
+
+  return {
+    updated,
+    previousAvatarPath: existing.avatarPath,
+  };
+}

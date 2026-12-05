@@ -5,6 +5,7 @@ import fs from "fs";
 
 export const uploadDirectory = path.join(process.cwd(), "uploads");
 export const attendanceSelfieDirectory = path.join(uploadDirectory, "attendance-selfies");
+export const profileAvatarDirectory = path.join(uploadDirectory, "profile-avatars");
 
 if (!fs.existsSync(uploadDirectory)) {
   fs.mkdirSync(uploadDirectory, {
@@ -14,6 +15,12 @@ if (!fs.existsSync(uploadDirectory)) {
 
 if (!fs.existsSync(attendanceSelfieDirectory)) {
   fs.mkdirSync(attendanceSelfieDirectory, {
+    recursive: true,
+  });
+}
+
+if (!fs.existsSync(profileAvatarDirectory)) {
+  fs.mkdirSync(profileAvatarDirectory, {
     recursive: true,
   });
 }
@@ -156,6 +163,25 @@ const attendanceSelfieFileFilter: multer.Options["fileFilter"] = (_req, file, cb
 
 export const uploadAttendanceSelfie = multer({
   storage: attendanceSelfieStorage,
+  fileFilter: attendanceSelfieFileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+  },
+});
+
+const profileAvatarStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, profileAvatarDirectory);
+  },
+  filename: (_req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const randomHex = crypto.randomBytes(16).toString("hex");
+    cb(null, `${Date.now()}-${randomHex}${extension}`);
+  },
+});
+
+export const uploadProfileAvatar = multer({
+  storage: profileAvatarStorage,
   fileFilter: attendanceSelfieFileFilter,
   limits: {
     fileSize: 5 * 1024 * 1024,

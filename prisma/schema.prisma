@@ -65,9 +65,10 @@ model Employee {
   employeeNumber String    @unique @map("employee_number")
   firstName      String    @map("first_name")
   lastName       String?   @map("last_name")
-  email          String    @unique
-  phone          String?
-  position       String?
+  email              String    @unique
+  phone              String?
+  avatarPath         String?   @map("avatar_path")
+  position           String?
   workType       String?   @map("work_type")
   joinDate           DateTime? @map("join_date") @db.Date
   status             String    @default("active")

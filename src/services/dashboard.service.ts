@@ -144,6 +144,10 @@ export async function getEmployeeDashboard(employeeId: bigint) {
       role: employee.position ?? "",
 
       workLocation: employee.office.address ?? employee.office.name,
+
+      avatarUrl: employee.avatarPath
+        ? `/profile/me/avatar?v=${employee.updatedAt.getTime()}`
+        : null,
     },
 
     today: {

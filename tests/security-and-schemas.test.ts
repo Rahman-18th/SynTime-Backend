@@ -5,6 +5,7 @@ import type { NextFunction, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AuthRequest } from "../src/middleware/auth.middleware.js";
+import { buildAvatarUrl } from "../src/controllers/profile.controller.js";
 import { authorizePermission } from "../src/middleware/permission.middleware.js";
 import { verifyUploadedFileSignature } from "../src/middleware/upload.middleware.js";
 import {
@@ -254,5 +255,14 @@ describe("RBAC permission middleware & company scoping", () => {
     expect(resolveScopedCompanyId(req)).toBe(2n);
     expect(() => parseId("-5")).toThrow("INVALID_ID");
     expect(parseId("42")).toBe(42n);
+  });
+
+  it("formats cache-busted profile avatar URLs cleanly", () => {
+    const updatedAt = new Date("2026-12-05T04:00:00.000Z");
+    expect(buildAvatarUrl(null, updatedAt)).toBeNull();
+    expect(buildAvatarUrl("", updatedAt)).toBeNull();
+    expect(buildAvatarUrl("1700000-abc.jpg", updatedAt)).toBe(
+      `/profile/me/avatar?v=${updatedAt.getTime()}`
+    );
   });
 });
