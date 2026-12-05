@@ -20,6 +20,50 @@ export const loginSchema = z.object({
     .max(128, "Invalid password"),
 });
 
+export const changePasswordSchema = z.object({
+  currentPassword: z
+    .string({ error: "Current password is required" })
+    .min(1, "Current password is required")
+    .max(128, "Invalid password"),
+  newPassword: z
+    .string({ error: "New password is required" })
+    .min(8, "New password must be at least 8 characters")
+    .max(128, "New password must not exceed 128 characters"),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string({ error: "Email is required" })
+    .trim()
+    .min(1, "Email is required")
+    .max(254, "Invalid email")
+    .email("Invalid email format"),
+});
+
+export const verifyOtpSchema = z.object({
+  email: z
+    .string({ error: "Email is required" })
+    .trim()
+    .min(1, "Email is required")
+    .max(254, "Invalid email")
+    .email("Invalid email format"),
+  otp: z
+    .string({ error: "Verification code is required" })
+    .trim()
+    .regex(/^\d{6}$/, "Verification code must be 6 digits"),
+});
+
+export const resetPasswordSchema = z.object({
+  resetToken: z
+    .string({ error: "Reset token is required" })
+    .trim()
+    .min(1, "Reset token is required"),
+  newPassword: z
+    .string({ error: "New password is required" })
+    .min(8, "New password must be at least 8 characters")
+    .max(128, "New password must not exceed 128 characters"),
+});
+
 export const companyCreateSchema = z.object({
   name: z
     .string({ error: "Company name is required" })

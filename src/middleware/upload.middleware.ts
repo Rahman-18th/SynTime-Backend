@@ -1,8 +1,10 @@
+import crypto from "crypto";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
 
 export const uploadDirectory = path.join(process.cwd(), "uploads");
+export const attendanceSelfieDirectory = path.join(uploadDirectory, "attendance-selfies");
 
 if (!fs.existsSync(uploadDirectory)) {
   fs.mkdirSync(uploadDirectory, {
@@ -10,8 +12,19 @@ if (!fs.existsSync(uploadDirectory)) {
   });
 }
 
+if (!fs.existsSync(attendanceSelfieDirectory)) {
+  fs.mkdirSync(attendanceSelfieDirectory, {
+    recursive: true,
+  });
+}
+
 const allowedMimeToExtensions: Record<string, string[]> = {
   "application/pdf": [".pdf"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+};
+
+const allowedImageMimeToExtensions: Record<string, string[]> = {
   "image/jpeg": [".jpg", ".jpeg"],
   "image/png": [".png"],
 };
@@ -113,6 +126,37 @@ export async function removeUploadedFileSafely(filePath?: string): Promise<void>
 export const uploadRequestAttachment = multer({
   storage,
   fileFilter,
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+  },
+});
+
+const attendanceSelfieStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, attendanceSelfieDirectory);
+  },
+  filename: (_req, file, cb) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const randomHex = crypto.randomBytes(16).toString("hex");
+    cb(null, `${Date.now()}-${randomHex}${extension}`);
+  },
+});
+
+const attendanceSelfieFileFilter: multer.Options["fileFilter"] = (_req, file, cb) => {
+  const extension = path.extname(file.originalname).toLowerCase();
+  const validExtensions = allowedImageMimeToExtensions[file.mimetype];
+
+  if (validExtensions && validExtensions.includes(extension)) {
+    cb(null, true);
+    return;
+  }
+
+  cb(new Error("Only JPG, JPEG, and PNG image files are allowed"));
+};
+
+export const uploadAttendanceSelfie = multer({
+  storage: attendanceSelfieStorage,
+  fileFilter: attendanceSelfieFileFilter,
   limits: {
     fileSize: 5 * 1024 * 1024,
   },

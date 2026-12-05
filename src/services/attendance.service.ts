@@ -170,6 +170,7 @@ export async function getAttendanceById(id: bigint) {
 }
 
 export async function clockInAttendance(data: {
+  employeeId: bigint;
   scheduleId: bigint;
   checkInAt: Date;
   status: string;
@@ -177,17 +178,56 @@ export async function clockInAttendance(data: {
   checkInLatitude: number;
   checkInLongitude: number;
   checkInDistanceMeters: number;
+  checkInPhotoPath?: string;
+  isMocked?: boolean;
+  deviceId: string;
 }) {
-  return prisma.attendance.create({
-    data: {
-      scheduleId: data.scheduleId,
-      checkInAt: data.checkInAt,
-      status: data.status,
+  return prisma.$transaction(async (tx) => {
+    const employee = await tx.employee.findUnique({
+      where: { id: data.employeeId },
+      select: { registeredDeviceId: true },
+    });
 
-      checkInLatitude: data.checkInLatitude,
-      checkInLongitude: data.checkInLongitude,
-      checkInDistanceMeters: data.checkInDistanceMeters,
-    },
+    if (!employee) {
+      throw new Error("EMPLOYEE_NOT_FOUND");
+    }
+
+    if (
+      employee.registeredDeviceId &&
+      employee.registeredDeviceId !== data.deviceId
+    ) {
+      throw new Error("DEVICE_MISMATCH");
+    }
+
+    if (!employee.registeredDeviceId) {
+      await tx.employee.updateMany({
+        where: {
+          id: data.employeeId,
+          registeredDeviceId: null,
+        },
+        data: {
+          registeredDeviceId: data.deviceId,
+          deviceBoundAt: data.checkInAt,
+        },
+      });
+    }
+
+    return tx.attendance.create({
+      data: {
+        scheduleId: data.scheduleId,
+        checkInAt: data.checkInAt,
+        status: data.status,
+
+        checkInLatitude: data.checkInLatitude,
+        checkInLongitude: data.checkInLongitude,
+        checkInDistanceMeters: data.checkInDistanceMeters,
+        ...(data.checkInPhotoPath !== undefined && {
+          checkInPhotoPath: data.checkInPhotoPath,
+        }),
+        isMocked: data.isMocked ?? false,
+        deviceId: data.deviceId,
+      },
+    });
   });
 }
 
@@ -198,6 +238,8 @@ export async function clockOutAttendance(
     checkOutLatitude: number;
     checkOutLongitude: number;
     checkOutDistanceMeters: number;
+    checkOutPhotoPath?: string;
+    deviceId?: string | null;
   }
 ) {
   return prisma.attendance.update({
@@ -210,6 +252,15 @@ export async function clockOutAttendance(
       checkOutLongitude: data.checkOutLongitude,
 
       checkOutDistanceMeters: data.checkOutDistanceMeters,
+
+      ...(data.checkOutPhotoPath !== undefined && {
+        checkOutPhotoPath: data.checkOutPhotoPath,
+      }),
+
+      ...(data.deviceId !== undefined &&
+        data.deviceId !== null && {
+          deviceId: data.deviceId,
+        }),
     },
   });
 }

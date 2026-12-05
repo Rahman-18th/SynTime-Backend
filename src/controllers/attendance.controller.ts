@@ -1,6 +1,15 @@
+import fs from "fs";
+import path from "path";
 import type { Response } from "express";
 import type { AuthRequest } from "../middleware/auth.middleware.js";
+import {
+  attendanceSelfieDirectory,
+  removeUploadedFileSafely,
+  verifyUploadedFileSignature,
+} from "../middleware/upload.middleware.js";
 import { calculateDistanceMeters } from "../utils/distance.js";
+import { writeAuditLog } from "../utils/audit.js";
+import { getAuditContext } from "../utils/audit-context.js";
 import {
   determineAttendanceStatus,
   formatShiftTime,
@@ -29,6 +38,27 @@ import { getConfiguredTimezoneOffsetMinutes } from "../services/setting.service.
 
 function parseAttendanceDate(value: unknown): Date | undefined {
   return parseIsoDateOnly(value, "INVALID_ATTENDANCE_DATE");
+}
+
+function parseBooleanField(value: unknown): boolean {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    return value.trim().toLowerCase() === "true";
+  }
+
+  return false;
+}
+
+function parseDeviceId(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 128) : null;
 }
 
 export async function index(req: AuthRequest, res: Response) {
@@ -167,6 +197,62 @@ export async function showBySchedule(req: AuthRequest, res: Response) {
   }
 }
 
+export async function getAttendancePhoto(req: AuthRequest, res: Response) {
+  try {
+    const id = parseId(req.params.id);
+    const type = req.params.type;
+
+    if (type !== "check-in" && type !== "check-out") {
+      return errorResponse(res, 400, "Invalid photo type. Use check-in or check-out.");
+    }
+
+    const companyId = resolveScopedCompanyId(req);
+    const attendance = await getAttendanceById(id);
+
+    if (
+      !attendance ||
+      (companyId !== undefined && attendance.schedule.employee.companyId !== companyId)
+    ) {
+      return errorResponse(res, 404, "Attendance not found");
+    }
+
+    const storedPath =
+      type === "check-in" ? attendance.checkInPhotoPath : attendance.checkOutPhotoPath;
+
+    if (!storedPath) {
+      return errorResponse(res, 404, "Attendance photo not found");
+    }
+
+    const safeFileName = path.basename(storedPath);
+    const resolvedDir = path.resolve(attendanceSelfieDirectory);
+    const resolvedPath = path.resolve(attendanceSelfieDirectory, safeFileName);
+
+    if (
+      !resolvedPath.startsWith(resolvedDir + path.sep) ||
+      !fs.existsSync(resolvedPath)
+    ) {
+      return errorResponse(res, 404, "Attendance photo file is missing on server");
+    }
+
+    const extension = path.extname(safeFileName).toLowerCase();
+    const contentType = extension === ".png" ? "image/png" : "image/jpeg";
+
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, max-age=300");
+    res.setHeader("Content-Type", contentType);
+
+    return res.sendFile(resolvedPath);
+  } catch (error) {
+    if (error instanceof Error && error.message === "INVALID_ID") {
+      return errorResponse(res, 400, "Invalid attendance ID");
+    }
+
+    console.error("Get attendance photo error:", error);
+
+    return errorResponse(res, 500, "Internal server error");
+  }
+}
+
 export async function getClockStatus(req: AuthRequest, res: Response) {
   try {
     const employeeId = req.user?.employeeId;
@@ -283,16 +369,71 @@ export async function clockIn(req: AuthRequest, res: Response) {
     const employeeId = req.user?.employeeId;
 
     if (!employeeId) {
+      await removeUploadedFileSafely(req.file?.path);
       return errorResponse(res, 403, "This user is not linked to an employee");
     }
 
     if (!req.body || Object.keys(req.body).length === 0) {
+      await removeUploadedFileSafely(req.file?.path);
       return errorResponse(res, 400, "Request body is required");
     }
 
     const { latitude, longitude } = req.body;
+    const isMocked = parseBooleanField(req.body.isMocked);
+    const deviceId = parseDeviceId(req.body.deviceId);
+
+    if (isMocked) {
+      await removeUploadedFileSafely(req.file?.path);
+
+      await writeAuditLog({
+        ...(req.user?.userId && {
+          actorUserId: BigInt(req.user.userId),
+        }),
+        action: "attendance.mock_location_blocked",
+        entityType: "attendance",
+        description: "Blocked clock-in attempt with mocked location",
+        metadata: {
+          action: "clock_in",
+          employeeId,
+          latitude: latitude ?? null,
+          longitude: longitude ?? null,
+          deviceId,
+        },
+        ...getAuditContext(req),
+      });
+
+      return errorResponse(
+        res,
+        403,
+        "Mock location detected. Attendance cannot be submitted."
+      );
+    }
+
+    if (!deviceId) {
+      await removeUploadedFileSafely(req.file?.path);
+      return errorResponse(res, 400, "Device ID is required");
+    }
+
+    if (!req.file) {
+      return errorResponse(res, 400, "Selfie photo is required");
+    }
+
+    const isSignatureValid = await verifyUploadedFileSignature(
+      req.file.path,
+      req.file.mimetype
+    );
+
+    if (!isSignatureValid) {
+      await removeUploadedFileSafely(req.file.path);
+      return errorResponse(
+        res,
+        400,
+        "Uploaded selfie content does not match allowed image types (JPG, PNG)"
+      );
+    }
 
     if (latitude === undefined || longitude === undefined) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "latitude and longitude are required");
     }
 
@@ -303,18 +444,50 @@ export async function clockIn(req: AuthRequest, res: Response) {
     const schedule = await getTodayScheduleByEmployee(parsedEmployeeId, today);
 
     if (!schedule) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 404, "No schedule found for today");
     }
 
+    if (
+      schedule.employee.registeredDeviceId &&
+      schedule.employee.registeredDeviceId !== deviceId
+    ) {
+      await removeUploadedFileSafely(req.file.path);
+
+      await writeAuditLog({
+        ...(req.user?.userId && {
+          actorUserId: BigInt(req.user.userId),
+        }),
+        action: "attendance.device_mismatch_blocked",
+        entityType: "attendance",
+        description: "Blocked clock-in attempt from unregistered device",
+        metadata: {
+          action: "clock_in",
+          employeeId,
+          providedDeviceId: deviceId,
+        },
+        ...getAuditContext(req),
+      });
+
+      return errorResponse(
+        res,
+        403,
+        "Attendance must be submitted from your registered device. Contact HR to reset your device."
+      );
+    }
+
     if (schedule.status !== "scheduled") {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "Attendance cannot be created for this schedule");
     }
 
     if (schedule.attendance) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 409, "Employee has already clocked in today");
     }
 
     if (schedule.office.latitude === null || schedule.office.longitude === null) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "Office location is not configured");
     }
 
@@ -323,6 +496,7 @@ export async function clockIn(req: AuthRequest, res: Response) {
     const employeeLongitude = Number(longitude);
 
     if (Number.isNaN(employeeLatitude) || Number.isNaN(employeeLongitude)) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "Latitude and longitude must be valid numbers");
     }
 
@@ -332,6 +506,7 @@ export async function clockIn(req: AuthRequest, res: Response) {
       employeeLongitude < -180 ||
       employeeLongitude > 180
     ) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "Latitude or longitude is out of range");
     }
 
@@ -349,6 +524,7 @@ export async function clockIn(req: AuthRequest, res: Response) {
     const allowedRadius = schedule.office.allowedRadiusMeters;
 
     if (distanceMeters > allowedRadius) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 403, "You are outside the allowed office radius", {
         distanceMeters: Math.round(distanceMeters * 100) / 100,
         allowedRadiusMeters: allowedRadius,
@@ -365,6 +541,8 @@ export async function clockIn(req: AuthRequest, res: Response) {
     );
 
     const attendance = await clockInAttendance({
+      employeeId: parsedEmployeeId,
+
       scheduleId: schedule.id,
 
       checkInAt: now,
@@ -376,6 +554,12 @@ export async function clockIn(req: AuthRequest, res: Response) {
       checkInLongitude: employeeLongitude,
 
       checkInDistanceMeters: distanceMeters,
+
+      checkInPhotoPath: `attendance-selfies/${req.file.filename}`,
+
+      isMocked: false,
+
+      deviceId,
     });
 
     return successResponse(
@@ -385,6 +569,16 @@ export async function clockIn(req: AuthRequest, res: Response) {
       serializeBigInt(attendance)
     );
   } catch (error) {
+    await removeUploadedFileSafely(req.file?.path);
+
+    if (error instanceof Error && error.message === "DEVICE_MISMATCH") {
+      return errorResponse(
+        res,
+        403,
+        "Attendance must be submitted from your registered device. Contact HR to reset your device."
+      );
+    }
+
     console.error("Clock in error:", error);
 
     return errorResponse(res, 500, "Internal server error");
@@ -396,16 +590,71 @@ export async function clockOut(req: AuthRequest, res: Response) {
     const employeeId = req.user?.employeeId;
 
     if (!employeeId) {
+      await removeUploadedFileSafely(req.file?.path);
       return errorResponse(res, 403, "This user is not linked to an employee");
     }
 
     if (!req.body || Object.keys(req.body).length === 0) {
+      await removeUploadedFileSafely(req.file?.path);
       return errorResponse(res, 400, "Request body is required");
     }
 
     const { latitude, longitude } = req.body;
+    const isMocked = parseBooleanField(req.body.isMocked);
+    const deviceId = parseDeviceId(req.body.deviceId);
+
+    if (isMocked) {
+      await removeUploadedFileSafely(req.file?.path);
+
+      await writeAuditLog({
+        ...(req.user?.userId && {
+          actorUserId: BigInt(req.user.userId),
+        }),
+        action: "attendance.mock_location_blocked",
+        entityType: "attendance",
+        description: "Blocked clock-out attempt with mocked location",
+        metadata: {
+          action: "clock_out",
+          employeeId,
+          latitude: latitude ?? null,
+          longitude: longitude ?? null,
+          deviceId,
+        },
+        ...getAuditContext(req),
+      });
+
+      return errorResponse(
+        res,
+        403,
+        "Mock location detected. Attendance cannot be submitted."
+      );
+    }
+
+    if (!deviceId) {
+      await removeUploadedFileSafely(req.file?.path);
+      return errorResponse(res, 400, "Device ID is required");
+    }
+
+    if (!req.file) {
+      return errorResponse(res, 400, "Selfie photo is required");
+    }
+
+    const isSignatureValid = await verifyUploadedFileSignature(
+      req.file.path,
+      req.file.mimetype
+    );
+
+    if (!isSignatureValid) {
+      await removeUploadedFileSafely(req.file.path);
+      return errorResponse(
+        res,
+        400,
+        "Uploaded selfie content does not match allowed image types (JPG, PNG)"
+      );
+    }
 
     if (latitude === undefined || longitude === undefined) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "latitude and longitude are required");
     }
 
@@ -415,20 +664,52 @@ export async function clockOut(req: AuthRequest, res: Response) {
     const schedule = await getTodayScheduleByEmployee(BigInt(employeeId), today);
 
     if (!schedule) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 404, "No schedule found for today");
+    }
+
+    if (
+      schedule.employee.registeredDeviceId &&
+      schedule.employee.registeredDeviceId !== deviceId
+    ) {
+      await removeUploadedFileSafely(req.file?.path);
+
+      await writeAuditLog({
+        ...(req.user?.userId && {
+          actorUserId: BigInt(req.user.userId),
+        }),
+        action: "attendance.device_mismatch_blocked",
+        entityType: "attendance",
+        description: "Blocked clock-out attempt from unregistered device",
+        metadata: {
+          action: "clock_out",
+          employeeId,
+          providedDeviceId: deviceId,
+        },
+        ...getAuditContext(req),
+      });
+
+      return errorResponse(
+        res,
+        403,
+        "Attendance must be submitted from your registered device. Contact HR to reset your device."
+      );
     }
 
     const attendance = schedule.attendance;
 
     if (!attendance) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 404, "Employee has not clocked in today");
     }
 
     if (attendance.checkOutAt) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 409, "Employee has already clocked out");
     }
 
     if (schedule.office.latitude === null || schedule.office.longitude === null) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "Office location is not configured");
     }
 
@@ -437,6 +718,7 @@ export async function clockOut(req: AuthRequest, res: Response) {
     const employeeLongitude = Number(longitude);
 
     if (Number.isNaN(employeeLatitude) || Number.isNaN(employeeLongitude)) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "Latitude and longitude must be valid numbers");
     }
 
@@ -446,6 +728,7 @@ export async function clockOut(req: AuthRequest, res: Response) {
       employeeLongitude < -180 ||
       employeeLongitude > 180
     ) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(res, 400, "Latitude or longitude is out of range");
     }
 
@@ -463,6 +746,7 @@ export async function clockOut(req: AuthRequest, res: Response) {
     const allowedRadius = schedule.office.allowedRadiusMeters;
 
     if (distanceMeters > allowedRadius) {
+      await removeUploadedFileSafely(req.file.path);
       return errorResponse(
         res,
         403,
@@ -480,6 +764,10 @@ export async function clockOut(req: AuthRequest, res: Response) {
       checkOutLongitude: employeeLongitude,
 
       checkOutDistanceMeters: distanceMeters,
+
+      checkOutPhotoPath: `attendance-selfies/${req.file.filename}`,
+
+      deviceId,
     });
 
     return successResponse(
@@ -489,6 +777,7 @@ export async function clockOut(req: AuthRequest, res: Response) {
       serializeBigInt(updatedAttendance)
     );
   } catch (error) {
+    await removeUploadedFileSafely(req.file?.path);
     console.error("Clock out error:", error);
 
     return errorResponse(res, 500, "Internal server error");

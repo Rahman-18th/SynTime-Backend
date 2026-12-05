@@ -315,3 +315,15 @@ export async function updateEmployeeStatus(id: bigint, status: string) {
     },
   });
 }
+
+export async function resetEmployeeDevice(id: bigint) {
+  return prisma.employee.update({
+    where: {
+      id,
+    },
+    data: {
+      registeredDeviceId: null,
+      deviceBoundAt: null,
+    },
+  });
+}

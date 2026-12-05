@@ -9,10 +9,15 @@ import { authorizePermission } from "../src/middleware/permission.middleware.js"
 import { verifyUploadedFileSignature } from "../src/middleware/upload.middleware.js";
 import {
   announcementCreateSchema,
+  changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   payslipCreateSchema,
   requestReviewSchema,
+  resetPasswordSchema,
+  verifyOtpSchema,
 } from "../src/schemas/api.schemas.js";
+import { sendPasswordResetOtpEmail } from "../src/utils/mailer.js";
 import { parseId, resolveScopedCompanyId } from "../src/utils/request-parsers.js";
 
 describe("API Zod validation schemas", () => {
@@ -55,6 +60,97 @@ describe("API Zod validation schemas", () => {
     });
     expect(parsed.priority).toBe("normal");
     expect(parsed.isPublished).toBe(false);
+  });
+
+  it("validates change password and password reset schemas (6-digit OTP)", () => {
+    expect(
+      changePasswordSchema.safeParse({
+        currentPassword: "OldPassword1!",
+        newPassword: "NewPassword123!",
+      }).success
+    ).toBe(true);
+    expect(
+      changePasswordSchema.safeParse({
+        currentPassword: "OldPassword1!",
+        newPassword: "short",
+      }).success
+    ).toBe(false);
+
+    const forgot = forgotPasswordSchema.safeParse({
+      email: "  employee@syntime.local ",
+    });
+    expect(forgot.success).toBe(true);
+    if (forgot.success) {
+      expect(forgot.data.email).toBe("employee@syntime.local");
+    }
+
+    expect(
+      verifyOtpSchema.safeParse({
+        email: "employee@syntime.local",
+        otp: "123456",
+      }).success
+    ).toBe(true);
+    expect(
+      verifyOtpSchema.safeParse({
+        email: "employee@syntime.local",
+        otp: "1234",
+      }).success
+    ).toBe(false);
+    expect(
+      verifyOtpSchema.safeParse({
+        email: "employee@syntime.local",
+        otp: "12ab56",
+      }).success
+    ).toBe(false);
+
+    expect(
+      resetPasswordSchema.safeParse({
+        resetToken: "valid-reset-token",
+        newPassword: "NewPassword123!",
+      }).success
+    ).toBe(true);
+    expect(
+      resetPasswordSchema.safeParse({
+        resetToken: "",
+        newPassword: "NewPassword123!",
+      }).success
+    ).toBe(false);
+  });
+});
+
+describe("Mailer OTP fallback and production guard", () => {
+  it("logs OTP in non-production when SMTP is unconfigured and rejects in production", async () => {
+    const prevEnv = {
+      NODE_ENV: process.env.NODE_ENV,
+      SMTP_HOST: process.env.SMTP_HOST,
+      SMTP_USER: process.env.SMTP_USER,
+      SMTP_PASS: process.env.SMTP_PASS,
+    };
+
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+
+    const infoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
+
+    try {
+      process.env.NODE_ENV = "test";
+      await sendPasswordResetOtpEmail("user@syntime.local", "654321");
+      expect(infoSpy).toHaveBeenCalledOnce();
+
+      infoSpy.mockClear();
+      process.env.NODE_ENV = "production";
+      await expect(
+        sendPasswordResetOtpEmail("user@syntime.local", "654321")
+      ).rejects.toThrow("SMTP_NOT_CONFIGURED");
+      expect(infoSpy).not.toHaveBeenCalled();
+    } finally {
+      infoSpy.mockRestore();
+      process.env.NODE_ENV = prevEnv.NODE_ENV;
+      if (prevEnv.SMTP_HOST !== undefined) process.env.SMTP_HOST = prevEnv.SMTP_HOST;
+      if (prevEnv.SMTP_USER !== undefined) process.env.SMTP_USER = prevEnv.SMTP_USER;
+      if (prevEnv.SMTP_PASS !== undefined) process.env.SMTP_PASS = prevEnv.SMTP_PASS;
+    }
   });
 });
 

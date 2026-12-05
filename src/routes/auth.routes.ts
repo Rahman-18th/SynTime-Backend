@@ -1,13 +1,57 @@
 import { Router } from "express";
-import { login } from "../controllers/auth.controller.js";
+import {
+  changePassword,
+  forgotPassword,
+  login,
+  resetPassword,
+  verifyOtp,
+} from "../controllers/auth.controller.js";
 import { authenticateToken, type AuthRequest } from "../middleware/auth.middleware.js";
-import { loginRateLimiter } from "../middleware/rate-limit.middleware.js";
+import {
+  forgotPasswordRateLimiter,
+  loginRateLimiter,
+  verifyOtpRateLimiter,
+} from "../middleware/rate-limit.middleware.js";
 import { validateBody } from "../middleware/validate.middleware.js";
-import { loginSchema } from "../schemas/api.schemas.js";
+import {
+  changePasswordSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  resetPasswordSchema,
+  verifyOtpSchema,
+} from "../schemas/api.schemas.js";
 
 const router = Router();
 
 router.post("/login", loginRateLimiter, validateBody(loginSchema), login);
+
+router.post(
+  "/forgot-password",
+  forgotPasswordRateLimiter,
+  validateBody(forgotPasswordSchema),
+  forgotPassword
+);
+
+router.post(
+  "/verify-otp",
+  verifyOtpRateLimiter,
+  validateBody(verifyOtpSchema),
+  verifyOtp
+);
+
+router.post(
+  "/reset-password",
+  verifyOtpRateLimiter,
+  validateBody(resetPasswordSchema),
+  resetPassword
+);
+
+router.patch(
+  "/change-password",
+  authenticateToken,
+  validateBody(changePasswordSchema),
+  changePassword
+);
 
 router.get("/me", authenticateToken, (req: AuthRequest, res) => {
   if (!req.user) {

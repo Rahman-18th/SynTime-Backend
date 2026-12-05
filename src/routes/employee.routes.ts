@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
   index,
+  resetDevice,
   show,
   store,
   update,
@@ -76,5 +77,7 @@ router.post("/", authorizePermission("employees.create"), store);
 router.put("/:id", authorizePermission("employees.update"), update);
 
 router.patch("/:id/status", authorizePermission("employees.update"), updateStatus);
+
+router.patch("/:id/reset-device", authorizePermission("employees.update"), resetDevice);
 
 export default router;

@@ -5,11 +5,13 @@ import { authenticateToken } from "../middleware/auth.middleware.js";
 import { authorizeRoles } from "../middleware/role.middleware.js";
 
 import { authorizePermission } from "../middleware/permission.middleware.js";
+import { uploadAttendanceSelfie } from "../middleware/upload.middleware.js";
 
 import {
   index,
   show,
   showBySchedule,
+  getAttendancePhoto,
   getClockStatus,
   clockIn,
   clockOut,
@@ -28,9 +30,19 @@ router.get("/clock-status", authorizeRoles("employee"), getClockStatus);
 
 router.get("/my", authorizeRoles("employee"), getMyAttendanceHistory);
 
-router.post("/clock-in", authorizeRoles("employee"), clockIn);
+router.post(
+  "/clock-in",
+  authorizeRoles("employee"),
+  uploadAttendanceSelfie.single("selfie"),
+  clockIn
+);
 
-router.patch("/clock-out", authorizeRoles("employee"), clockOut);
+router.patch(
+  "/clock-out",
+  authorizeRoles("employee"),
+  uploadAttendanceSelfie.single("selfie"),
+  clockOut
+);
 
 // =========================
 // ADMIN / HR
@@ -42,6 +54,12 @@ router.get(
   "/schedule/:scheduleId",
   authorizePermission("attendance.view"),
   showBySchedule
+);
+
+router.get(
+  "/:id/photo/:type",
+  authorizePermission("attendance.view"),
+  getAttendancePhoto
 );
 
 // WAJIB PALING BAWAH

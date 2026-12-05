@@ -6,9 +6,12 @@ import {
   createBulkSchedules,
   createSchedule,
   getAllSchedules,
+  getEmployeeMySchedule,
   getScheduleById,
   updateSchedule,
 } from "../services/schedule.service.js";
+import { getConfiguredTimezoneOffsetMinutes } from "../services/setting.service.js";
+import { getTodayWorkDate } from "../utils/attendance-time.js";
 
 import { isPrismaKnownError } from "../utils/prisma-error.js";
 
@@ -149,6 +152,36 @@ export async function index(req: AuthRequest, res: Response) {
 
     console.error("Get schedules error:", error);
 
+    return errorResponse(res, 500, "Internal server error");
+  }
+}
+
+/*
+|--------------------------------------------------------------------------
+| GET /api/schedules/my
+|--------------------------------------------------------------------------
+*/
+
+export async function mySchedule(req: AuthRequest, res: Response) {
+  try {
+    const employeeId = req.user?.employeeId;
+
+    if (!employeeId) {
+      return errorResponse(res, 403, "This user is not linked to an employee");
+    }
+
+    const offsetMinutes = await getConfiguredTimezoneOffsetMinutes();
+    const today = getTodayWorkDate(offsetMinutes);
+
+    const data = await getEmployeeMySchedule(BigInt(employeeId), today);
+
+    if (!data) {
+      return errorResponse(res, 404, "Employee not found");
+    }
+
+    return successResponse(res, 200, "Schedule retrieved successfully", data);
+  } catch (error) {
+    console.error("Get employee schedule error:", error);
     return errorResponse(res, 500, "Internal server error");
   }
 }

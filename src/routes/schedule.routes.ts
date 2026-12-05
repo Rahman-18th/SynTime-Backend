@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
   index,
+  mySchedule,
   show,
   store,
   storeBulk,
@@ -10,11 +11,13 @@ import {
 
 import { authenticateToken } from "../middleware/auth.middleware.js";
 import { authorizePermission } from "../middleware/permission.middleware.js";
+import { authorizeRoles } from "../middleware/role.middleware.js";
 
 const router = Router();
 
 router.use(authenticateToken);
 
+router.get("/my", authorizeRoles("employee"), mySchedule);
 router.get("/", authorizePermission("master_data.view"), index);
 router.get("/:id", authorizePermission("master_data.view"), show);
 router.post("/", authorizePermission("master_data.create"), store);

@@ -293,7 +293,8 @@ app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
 
   if (
     error instanceof Error &&
-    error.message === "Only PDF, JPG, JPEG, and PNG files are allowed"
+    (error.message === "Only PDF, JPG, JPEG, and PNG files are allowed" ||
+      error.message === "Only JPG, JPEG, and PNG image files are allowed")
   ) {
     return res.status(400).json({
       success: false,

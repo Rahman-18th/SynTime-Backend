@@ -6,6 +6,7 @@ import {
   createEmployee,
   getAllEmployees,
   getEmployeeById,
+  resetEmployeeDevice,
   updateEmployee,
   updateEmployeeStatus,
 } from "../services/employee.service.js";
@@ -498,6 +499,63 @@ export async function updateStatus(req: AuthRequest, res: Response) {
     }
 
     console.error("Update employee status error:", error);
+
+    return errorResponse(res, 500, "Internal server error");
+  }
+}
+
+/*
+|--------------------------------------------------------------------------
+| PATCH /api/employees/:id/reset-device
+|--------------------------------------------------------------------------
+*/
+
+export async function resetDevice(req: AuthRequest, res: Response) {
+  try {
+    const id = parseEmployeeId(req.params.id);
+    const companyId = resolveScopedCompanyId(req);
+
+    const existingEmployee = await getEmployeeById(id);
+
+    if (
+      !existingEmployee ||
+      (companyId !== undefined && existingEmployee.companyId !== companyId)
+    ) {
+      return errorResponse(res, 404, "Employee not found");
+    }
+
+    const employee = await resetEmployeeDevice(id);
+
+    await writeAuditLog({
+      ...(req.user?.userId && {
+        actorUserId: BigInt(req.user.userId),
+      }),
+      action: "employee.device_reset",
+      entityType: "employee",
+      entityId: employee.id.toString(),
+      description: `Reset registered device for employee ${employee.firstName}`,
+      metadata: {
+        previousDeviceId: existingEmployee.registeredDeviceId ?? null,
+      },
+      ...getAuditContext(req),
+    });
+
+    return successResponse(
+      res,
+      200,
+      "Registered device reset successfully",
+      serializeBigInt(employee)
+    );
+  } catch (error) {
+    if (handleInvalidEmployeeId(error, res)) {
+      return;
+    }
+
+    if (isPrismaKnownError(error) && error.code === "P2025") {
+      return errorResponse(res, 404, "Employee not found");
+    }
+
+    console.error("Reset employee device error:", error);
 
     return errorResponse(res, 500, "Internal server error");
   }

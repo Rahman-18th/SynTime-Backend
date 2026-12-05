@@ -69,9 +69,11 @@ model Employee {
   phone          String?
   position       String?
   workType       String?   @map("work_type")
-  joinDate       DateTime? @map("join_date") @db.Date
-  status         String    @default("active")
-  createdAt      DateTime  @default(now()) @map("created_at")
+  joinDate           DateTime? @map("join_date") @db.Date
+  status             String    @default("active")
+  registeredDeviceId String?   @map("registered_device_id")
+  deviceBoundAt      DateTime? @map("device_bound_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
   company    Company    @relation(fields: [companyId], references: [id])
@@ -103,9 +105,26 @@ model User {
 
   roles UserRole[]
 
-  auditLogs AuditLog[]
+  auditLogs         AuditLog[]
+  passwordResetOtps PasswordResetOtp[]
 
   @@map("users")
+}
+
+model PasswordResetOtp {
+  id          BigInt    @id @default(autoincrement())
+  userId      BigInt    @map("user_id")
+  otpHash     String    @map("otp_hash")
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5) @map("max_attempts")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_otps")
 }
 model Role {
   id          BigInt   @id @default(autoincrement())
@@ -205,6 +224,11 @@ model Attendance {
 
   checkInDistanceMeters  Decimal? @db.Decimal(10, 2) @map("check_in_distance_meters")
   checkOutDistanceMeters Decimal? @db.Decimal(10, 2) @map("check_out_distance_meters")
+
+  checkInPhotoPath  String? @map("check_in_photo_path")
+  checkOutPhotoPath String? @map("check_out_photo_path")
+  isMocked          Boolean @default(false) @map("is_mocked")
+  deviceId          String? @map("device_id")
 
   status String @default("present")
 

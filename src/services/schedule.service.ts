@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import type { Prisma } from "../generated/prisma/client.js";
+import { formatShiftTime } from "../utils/attendance-time.js";
 
 async function validateScheduleReferences(
   employeeId: bigint,
@@ -132,6 +133,128 @@ export async function getScheduleById(id: bigint) {
       attendance: true,
     },
   });
+}
+
+function formatDurationMinutes(startTime: Date, endTime: Date): string {
+  const startMinutes = startTime.getUTCHours() * 60 + startTime.getUTCMinutes();
+  const endMinutes = endTime.getUTCHours() * 60 + endTime.getUTCMinutes();
+  let diff = endMinutes - startMinutes;
+  if (diff < 0) {
+    diff += 24 * 60;
+  }
+
+  const hours = Math.floor(diff / 60);
+  const minutes = diff % 60;
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+}
+
+export async function getEmployeeMySchedule(
+  employeeId: bigint,
+  today: Date
+) {
+  const endDate = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+  const [employee, schedules] = await Promise.all([
+    prisma.employee.findUnique({
+      where: { id: employeeId },
+      include: {
+        company: true,
+        department: true,
+        office: true,
+      },
+    }),
+    prisma.schedule.findMany({
+      where: {
+        employeeId,
+        workDate: {
+          gte: today,
+          lte: endDate,
+        },
+      },
+      include: {
+        shift: true,
+        office: true,
+      },
+      orderBy: {
+        workDate: "asc",
+      },
+    }),
+  ]);
+
+  if (!employee) {
+    return null;
+  }
+
+  const todayKey = today.toISOString().split("T")[0]!;
+  const scheduleByDate = new Map<string, (typeof schedules)[number]>();
+
+  for (const item of schedules) {
+    const key = item.workDate.toISOString().split("T")[0]!;
+    scheduleByDate.set(key, item);
+  }
+
+  const todaySchedule = scheduleByDate.get(todayKey) ?? null;
+
+  const upcoming: Array<{
+    date: string;
+    dayTitle: string;
+    status: string;
+    shiftName: string | null;
+    startTime: string | null;
+    endTime: string | null;
+    location: string | null;
+  }> = [];
+
+  for (let offset = 1; offset <= 7; offset++) {
+    const nextDate = new Date(today.getTime() + offset * 24 * 60 * 60 * 1000);
+    const key = nextDate.toISOString().split("T")[0]!;
+    const match = scheduleByDate.get(key);
+
+    const dayTitle =
+      offset === 1
+        ? "Tomorrow"
+        : nextDate.toLocaleDateString("en-US", {
+            weekday: "long",
+            month: "short",
+            day: "numeric",
+            timeZone: "UTC",
+          });
+
+    upcoming.push({
+      date: key,
+      dayTitle,
+      status: match?.status ?? "off",
+      shiftName: match?.shift.name ?? null,
+      startTime: match ? formatShiftTime(match.shift.startTime) : null,
+      endTime: match ? formatShiftTime(match.shift.endTime) : null,
+      location: match?.office.name ?? null,
+    });
+  }
+
+  return {
+    workDate: todayKey,
+    company: employee.company.name,
+    department: employee.department.name,
+    workLocation:
+      todaySchedule?.office.address ??
+      todaySchedule?.office.name ??
+      employee.office.address ??
+      employee.office.name,
+    officeName: todaySchedule?.office.name ?? employee.office.name,
+    today: todaySchedule
+      ? {
+          status: todaySchedule.status,
+          shiftName: todaySchedule.shift.name,
+          startTime: formatShiftTime(todaySchedule.shift.startTime) ?? "--:--",
+          endTime: formatShiftTime(todaySchedule.shift.endTime) ?? "--:--",
+          duration: formatDurationMinutes(
+            todaySchedule.shift.startTime,
+            todaySchedule.shift.endTime
+          ),
+        }
+      : null,
+    upcoming,
+  };
 }
 
 export async function createSchedule(data: {
